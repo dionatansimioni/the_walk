@@ -190,6 +190,11 @@ export class Renderer {
     det.forEach((chain, l) => chain.forEach((bm, m) => d.queue.copyExternalImageToTexture({ source: bm }, { texture: this.detailTex, mipLevel: m, origin: [0, 0, l] }, [bm.width, bm.height])));
     this.detailSampler = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 });
 
+    // Normal maps de detalhe (mesmas 6 camadas), amostrados com o mesmo sampler de repetição.
+    const detN = this.opts.detailN;
+    this.detailNTex = d.createTexture({ label: 'detalhe-normal', size: [detN[0][0].width, detN[0][0].height, detN.length], mipLevelCount: detN[0].length, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    detN.forEach((chain, l) => chain.forEach((bm, m) => d.queue.copyExternalImageToTexture({ source: bm }, { texture: this.detailNTex, mipLevel: m, origin: [0, 0, l] }, [bm.width, bm.height])));
+
     // Folhagem (cartões com alfa gerados proceduralmente): array de camadas com mips.
     const fol = this.opts.foliage;
     this.foliageTex = d.createTexture({ label: 'folhagem', size: [fol[0][0].width, fol[0][0].height, fol.length], mipLevelCount: fol[0].length, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
@@ -220,6 +225,7 @@ export class Renderer {
       { binding: 9, visibility: V | F | C, sampler: { type: 'comparison' } },
       { binding: 10, visibility: V | F | C, texture: { sampleType: 'float', viewDimension: '2d-array' } },
       { binding: 11, visibility: V | F | C, sampler: { type: 'filtering' } },
+      { binding: 12, visibility: V | F | C, texture: { sampleType: 'float', viewDimension: '2d-array' } },
     ] });
     this.bglShadowG = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: V | F | C, buffer: { type: 'uniform' } },
@@ -247,6 +253,7 @@ export class Renderer {
       { binding: 9, resource: this.shadowSampler },
       { binding: 10, resource: this.foliageView },
       { binding: 11, resource: this.foliageSampler },
+      { binding: 12, resource: this.detailNTex.createView({ dimension: '2d-array' }) },
     ] });
     this.bgBake = d.createBindGroup({ layout: this.bglBake, entries: [
       { binding: 0, resource: { buffer: this.globalsBuf } },

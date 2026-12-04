@@ -8,7 +8,7 @@ layout(std140) uniform Globals {
   vec4 planes[6]; vec4 lake;
   mat4 shadowVP0; mat4 shadowVP1; vec4 shadowInfo;
 } G;
-uniform sampler2D uTerr; uniform sampler2D uAux; uniform sampler2D uLow; uniform sampler2D uAlb; uniform sampler2DArray uDet; uniform sampler2DShadow uSh0; uniform sampler2DShadow uSh1; uniform sampler2DArray uFol;
+uniform sampler2D uTerr; uniform sampler2D uAux; uniform sampler2D uLow; uniform sampler2D uAlb; uniform sampler2DArray uDet; uniform sampler2DShadow uSh0; uniform sampler2DShadow uSh1; uniform sampler2DArray uFol; uniform sampler2DArray uDetN;
 `;
 
 export const FUNCS = `
@@ -96,7 +96,16 @@ vec3 detailTri(int layer, vec3 wp, vec3 n, float tile, float dist){
   vec3 w=pow(abs(n),vec3(4.0)); w/=(w.x+w.y+w.z);
   return detail(layer,wp.zy,tile,dist)*w.x+detail(layer,wp.xz,tile,dist)*w.y+detail(layer,wp.xy,tile,dist)*w.z;
 }
-struct GM { vec3 alb; float snow; float grass; float rock; float wet; };
+vec2 detailN(int layer, vec2 p, float tile, float dist){
+  float lod=clamp(log2(max(dist*1.25/tile,1.0)),0.0,10.0);
+  return textureLod(uDetN,vec3(p/tile,float(layer)),lod).rg*2.0-1.0;
+}
+vec3 detailNTri(int layer, vec3 wp, vec3 n, float tile, float dist){
+  vec3 w=pow(abs(n),vec3(4.0)); w/=(w.x+w.y+w.z);
+  vec2 a=detailN(layer,wp.zy,tile,dist), b=detailN(layer,wp.xz,tile,dist), c=detailN(layer,wp.xy,tile,dist);
+  return vec3(0.0,-a.y,a.x)*w.x+vec3(b.x,0.0,-b.y)*w.y+vec3(c.x,-c.y,0.0)*w.z;
+}
+struct GM { vec3 alb; float snow; float grass; float rock; float wet; vec3 dn; };
 GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   float h=wp.y;
   float fine=1.0-smoothstep(35.0,380.0,dist);
@@ -148,7 +157,12 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   vec3 rS=detail(1,wp.xz,1.3,dist);
   vec3 rr=mix(rG,rR,rock); rr=mix(rr,rP,smoothstep(0.05,0.85,tm)); rr=mix(rr,rS,shore*0.9);
   alb*=mix(rr,vec3(1.0),snowProc*0.75);
-  GM gm; gm.alb=alb; gm.snow=snow; gm.rock=rock; gm.wet=shore;
+  vec2 nG=detailN(0,wp.xz+vec2(3.1,7.7),2.3,dist); vec3 nGw=vec3(nG.x,0.0,-nG.y);
+  vec2 nP0=mix(detailN(3,wp.xz,1.7,dist),detailN(1,wp.xz+vec2(5.0),1.1,dist),0.45+0.4*n3); vec3 nPw=vec3(nP0.x,0.0,-nP0.y);
+  vec2 nS0=detailN(1,wp.xz,1.3,dist); vec3 nSw=vec3(nS0.x,0.0,-nS0.y);
+  vec3 dnv=mix(nGw*0.9,detailNTri(2,wp,n,3.2,dist)*1.3,rock);
+  dnv=mix(dnv,nPw,smoothstep(0.05,0.85,tm)); dnv=mix(dnv,nSw,shore*0.9);
+  GM gm; gm.alb=alb; gm.snow=snow; gm.rock=rock; gm.wet=shore; gm.dn=dnv*(1.0-snowProc*0.6); gm.dn=dnv*(1.0-snowProc*0.6);
   gm.grass=(1.0-rock)*(1.0-snow)*(1.0-smoothstep(2650.0,2950.0,h+(n1-0.5)*120.0))*mix(0.12,1.0,veg)*(1.0-smoothstep(0.1,0.8,tf.y))*(1.0-shore)*(1.0-tf.z*0.75);
   return gm;
 }
@@ -170,6 +184,7 @@ void main(){
   vec3 wp=vWp; float dist=distance(wp,G.cam.xyz);
   vec4 a=auxFull(wp.xz); vec4 tf=terrainFull(wp.xz); vec3 n=terrainNormal(a);
   GM m=groundMat(wp,n,tf,dist);
+  n=normalize(n+m.dn);
   float fine=1.0-smoothstep(25.0,260.0,dist);
   if(fine>0.0){ float e=0.6, s=1.7; float c=vnoise(wp.xz*s);
     float dx=vnoise((wp.xz+vec2(e,0.0))*s)-c, dz=vnoise((wp.xz+vec2(0.0,e))*s)-c;
@@ -317,11 +332,12 @@ void main(){
   vec4 a=auxFull(vWp.xz);
   float nz=vnoise(vWp.xz*1.9+vWp.y*1.3), nz2=vnoise(vWp.xz*7.3+vWp.y*5.1);
   float fl=floor(vUv.x*0.5); vec4 ft=texture(uFol,vec3(vUv.x-2.0*fl,vUv.y,fl)); bool isFol=vCls>3.5;
-  float alpha=isFol?clamp((ft.a-0.5)/max(fwidth(ft.a),0.0001)+0.5,0.0,1.0):1.0;
+  float alpha=isFol?clamp(ft.a*2.2,0.0,1.0):1.0;
   vec3 tint3=mix(vec3(0.80,0.92,0.78),vec3(1.25,1.1,0.8),vTint);
   vec3 base=isFol?pow(ft.rgb,vec3(2.2))*vCol*tint3*(0.75+0.5*nz):vCol*tint3*(0.55+0.9*nz*nz2+0.2*nz);
   if(vCls>0.5&&vCls<3.5){ float dd=distance(G.cam.xyz,vWp);
-    if(vCls<1.5) base*=detailTri(4,vWp,n,1.3,dd); else if(vCls<2.5) base*=detailTri(2,vWp,n,1.6,dd); else base*=detailTri(5,vWp,n,1.1,dd); }
+    int dl=5; float tl=1.1; if(vCls<1.5){ dl=4; tl=1.3; } else if(vCls<2.5){ dl=2; tl=1.6; }
+    base*=detailTri(dl,vWp,n,tl,dd); n=normalize(n+detailNTri(dl,vWp,n,tl,dd)*0.9); }
   vec3 sunD=G.sun.xyz; float ndl=max(dot(n,sunD),0.0), wrap=max(dot(n,sunD)*0.5+0.5,0.0);
   float sh=sunShadow(vWp,n);
   vec3 direct=G.sunCol.rgb*mix(ndl,wrap*wrap,0.35)*a.z*sh;
@@ -442,6 +458,6 @@ export const SHADOW_FS = HEAD + `
 in vec3 vCol; in vec3 vWp; in vec3 vNrm; in float vTint; in float vCls; in vec2 vUv; out vec4 oCol;
 void main(){
   float fl=floor(vUv.x*0.5); float a=texture(uFol,vec3(vUv.x-2.0*fl,vUv.y,fl)).a;
-  if(vCls>3.5&&a<0.45) discard;
+  if(vCls>3.5&&a*2.2<0.5) discard;
   oCol=vec4(0.0);
 }`;

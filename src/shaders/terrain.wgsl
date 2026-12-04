@@ -26,6 +26,7 @@ fn fs(i: VOut) -> @location(0) vec4f {
   // Material calculado UMA vez (com a normal da malha); a micro-perturbação só altera iluminação/tom.
   var m = groundMat(wp, n, tf, dist);
   let g0 = m;
+  n = normalize(n + g0.dn);                       // relevo fotográfico de detalhe (esmaece com a distância pelas mips)
   if (fine > 0.0) {
     let e = 0.6;
     let s = 1.7;

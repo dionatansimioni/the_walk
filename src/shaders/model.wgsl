@@ -89,15 +89,16 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let fl = floor(i.uv.x * 0.5);
   let ft = textureSample(folTex, folSamp, vec2f(i.uv.x - 2.0 * fl, i.uv.y), i32(fl));
   let isFol = i.cls > 3.5;
-  let alpha = select(1.0, clamp((ft.a - 0.5) / max(fwidth(ft.a), 0.0001) + 0.5, 0.0, 1.0), isFol);
+  let alpha = select(1.0, clamp(ft.a * 2.2, 0.0, 1.0), isFol);
   let tint3 = mix(vec3f(0.80, 0.92, 0.78), vec3f(1.25, 1.1, 0.8), i.tint);
   let shade = 0.55 + 0.9 * nz * nz2 + 0.2 * nz;
   var base = select(i.col * tint3 * shade, pow(ft.rgb, vec3f(2.2)) * i.col * tint3 * (0.75 + 0.5 * nz), isFol);
   if (i.cls > 0.5 && i.cls < 3.5) {                                    // textura fotográfica em espaço do mundo (triplanar)
     let dd = distance(G.cam.xyz, i.wp);
-    if (i.cls < 1.5) { base *= detailTri(4, i.wp, n, 1.3, dd); }
-    else if (i.cls < 2.5) { base *= detailTri(2, i.wp, n, 1.6, dd); }
-    else { base *= detailTri(5, i.wp, n, 1.1, dd); }
+    var dl = 5; var tl = 1.1;
+    if (i.cls < 1.5) { dl = 4; tl = 1.3; } else if (i.cls < 2.5) { dl = 2; tl = 1.6; }
+    base *= detailTri(dl, i.wp, n, tl, dd);
+    n = normalize(n + detailNTri(dl, i.wp, n, tl, dd) * 0.9);
   }
   let sunD = G.sun.xyz;
   let ndl = max(dot(n, sunD), 0.0);
@@ -116,5 +117,5 @@ fn fs(i: VOut) -> @location(0) vec4f {
 fn fs_shadow(i: VOut) {
   let fl = floor(i.uv.x * 0.5);
   let ft = textureSample(folTex, folSamp, vec2f(i.uv.x - 2.0 * fl, i.uv.y), i32(fl));
-  if (i.cls > 3.5 && ft.a < 0.45) { discard; }
+  if (i.cls > 3.5 && ft.a * 2.2 < 0.5) { discard; }
 }

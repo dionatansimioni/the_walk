@@ -5,6 +5,7 @@ struct GroundMat {
   grass: f32,     // 0..1 quanto pode crescer grama aqui
   rock: f32,      // 0..1 rocha exposta
   wet: f32,       // 0..1 margem molhada
+  dn: vec3f,      // perturbação da normal pelo detalhe fotográfico (espaço do mundo)
 }
 
 // Cor da fotografia aérea (sRGB 0..1) em (x,z); a mip é escolhida pela distância (1 texel = 3 m).
@@ -30,6 +31,17 @@ fn detail(layer: i32, p: vec2f, tile: f32, dist: f32) -> vec3f {
 fn detailTri(layer: i32, wp: vec3f, n: vec3f, tile: f32, dist: f32) -> vec3f {
   var w = pow(abs(n), vec3f(4.0)); w = w / (w.x + w.y + w.z);
   return detail(layer, wp.zy, tile, dist) * w.x + detail(layer, wp.xz, tile, dist) * w.y + detail(layer, wp.xy, tile, dist) * w.z;
+}
+
+/** Inclinação (x,y do normal map GL) da camada `layer`; a mip tende a plano com a distância. */
+fn detailN(layer: i32, p: vec2f, tile: f32, dist: f32) -> vec2f {
+  let lod = clamp(log2(max(dist * 1.25 / tile, 1.0)), 0.0, 10.0);
+  return textureSampleLevel(detNTex, detSamp, p / tile, layer, lod).rg * 2.0 - 1.0;
+}
+fn detailNTri(layer: i32, wp: vec3f, n: vec3f, tile: f32, dist: f32) -> vec3f {
+  var w = pow(abs(n), vec3f(4.0)); w = w / (w.x + w.y + w.z);
+  let a = detailN(layer, wp.zy, tile, dist); let b = detailN(layer, wp.xz, tile, dist); let c = detailN(layer, wp.xy, tile, dist);
+  return vec3f(0.0, -a.y, a.x) * w.x + vec3f(b.x, 0.0, -b.y) * w.y + vec3f(c.x, -c.y, 0.0) * w.z;
 }
 
 fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
@@ -109,12 +121,20 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   rr = mix(rr, rP, smoothstep(0.05, 0.85, tm));
   rr = mix(rr, rS, shore * 0.9);
   alb *= mix(rr, vec3f(1.0), snowProc * 0.75);
+  // Normais de detalhe: mesmas camadas/escalas do albedo.
+  let nG = detailN(0, wp.xz + vec2f(3.1, 7.7), 2.3, dist); let nGw = vec3f(nG.x, 0.0, -nG.y);
+  let nP0 = mix(detailN(3, wp.xz, 1.7, dist), detailN(1, wp.xz + vec2f(5.0), 1.1, dist), 0.45 + 0.4 * n3); let nPw = vec3f(nP0.x, 0.0, -nP0.y);
+  let nS0 = detailN(1, wp.xz, 1.3, dist); let nSw = vec3f(nS0.x, 0.0, -nS0.y);
+  var dnv = mix(nGw * 0.9, detailNTri(2, wp, n, 3.2, dist) * 1.3, rock);
+  dnv = mix(dnv, nPw * 1.0, smoothstep(0.05, 0.85, tm));
+  dnv = mix(dnv, nSw, shore * 0.9);
 
   var gm: GroundMat;
   gm.alb = alb;
   gm.snow = snow;
   gm.rock = rock;
   gm.wet = shore;
+  gm.dn = dnv * (1.0 - snowProc * 0.6);
   gm.grass = (1.0 - rock) * (1.0 - snow) * (1.0 - smoothstep(2650.0, 2950.0, h + (n1 - 0.5) * 120.0)) * mix(0.12, 1.0, veg) *
              (1.0 - smoothstep(0.1, 0.8, tf.y)) * (1.0 - shore) * (1.0 - tf.z * 0.75);
   return gm;

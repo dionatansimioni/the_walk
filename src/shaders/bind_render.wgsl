@@ -10,3 +10,4 @@
 @group(0) @binding(9) var shadowSamp: sampler_comparison;
 @group(0) @binding(10) var folTex: texture_2d_array<f32>;           // cartões de folhagem (alfa): abeto, lariço, arbusto, samambaia
 @group(0) @binding(11) var folSamp: sampler;
+@group(0) @binding(12) var detNTex: texture_2d_array<f32>;         // normal maps de detalhe (GL), mesmas camadas de detTex
