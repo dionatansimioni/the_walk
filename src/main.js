@@ -7,7 +7,8 @@ import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
 import { GLRenderer } from './gl.js';
-import { placeLandmarks, placeTrees, placeRocks } from './props.js';
+import { placeLandmarks, placeForest, placeRocks } from './props.js';
+import { spruceMesh, larchMesh, arollaMesh, shrubMesh } from './trees.js';
 import * as M from './mesh.js';
 import { Herd, Birds, Butterflies } from './life.js';
 import { WalkAudio } from './audio.js';
@@ -280,7 +281,7 @@ async function boot() {
     setStatus('Plantando a floresta…', 0.82);
     await new Promise((r) => setTimeout(r, 0));
     const lm = placeLandmarks(terrain.data, terrain.trail);
-    const trees = placeTrees(terrain.data, lm.exclusions);
+    const forest = placeForest(terrain.data, lm.exclusions, terrain.rgb);
     const rocks = placeRocks(terrain.data, lm.exclusions);
     const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
     herd = new Herd(terrain.data, bellSpots, 5);
@@ -290,7 +291,10 @@ async function boot() {
       { name: 'cows', lods: [M.cowMesh(1)], instances: herd.out, dynamic: true, radius: 2 },
       { name: 'birds', lods: [M.birdMesh()], instances: birds.out, dynamic: true, radius: 6 },
       { name: 'butterflies', lods: [M.butterflyMesh()], instances: butterflies.out, dynamic: true, radius: 1 },
-      { name: 'trees', lods: [M.pineMesh(0, 1), M.pineMesh(1, 2), M.pineMesh(2, 3)], instances: trees.data(), dist: [220, 800, 9000], radius: 7 },
+      { name: 'spruce', lods: [spruceMesh(0, 1), spruceMesh(1, 1), spruceMesh(2, 1)], instances: forest.spruce.data(), dist: [180, 700, 9000], radius: 9 },
+      { name: 'larch', lods: [larchMesh(0, 1), larchMesh(1, 1), larchMesh(2, 1)], instances: forest.larch.data(), dist: [180, 700, 9000], radius: 8 },
+      { name: 'arolla', lods: [arollaMesh(0, 1), arollaMesh(1, 1), arollaMesh(2, 1)], instances: forest.arolla.data(), dist: [160, 600, 9000], radius: 6 },
+      { name: 'shrubs', lods: [shrubMesh(0, 1), shrubMesh(1, 1)], instances: forest.shrubs.data(), dist: [70, 300, 380], radius: 1.6 },
       { name: 'rocks', lods: [M.rockMesh(0, 3), M.rockMesh(1, 4)], instances: rocks.data(), dist: [260, 9000, 9000], radius: 1.6 },
       { name: 'chalets', lods: [M.chaletMesh()], instances: lm.chalets.data(), dist: [9e9, 9e9, 9e9], radius: 9 },
       { name: 'signs', lods: [M.signpostMesh()], instances: lm.signs.data(), dist: [9e9, 9e9, 9e9], radius: 3 },
