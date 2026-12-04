@@ -28,6 +28,10 @@ import { spruceMesh, larchMesh, arollaMesh, shrubMesh, fernMesh, flowerMesh } fr
 import * as M from './mesh.js';
 import { Herd, Birds, Butterflies } from './life.js';
 import { WalkAudio } from './audio.js';
+import windOpus from '../assets/audio/wind.opus';
+import waterOpus from '../assets/audio/water.opus';
+import birdsOpus from '../assets/audio/birds.opus';
+import stepsOpus from '../assets/audio/steps.opus';
 import { surfaceAt, meadowAt } from './surface.js';
 
 const $ = (id) => document.getElementById(id);
@@ -59,7 +63,7 @@ const keys = new Set();
 const free = { on: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 80 };
 let locked = false, yawInput = 0, pitchInput = 0;
 let renderer, walker, ground, terrain, herd, birds, butterflies;
-const audio = new WalkAudio();
+const audio = new WalkAudio({ wind: windOpus, water: waterOpus, birds: birdsOpus, steps: stepsOpus });
 const sky = createSky();
 const cam = { ex: 0, ey: 0, ez: 0, yaw: 0, pitch: 0, roll: 0, pitchBob: 0, fovKick: 0, time: 0, sky, weather };
 
@@ -356,7 +360,7 @@ async function boot() {
       $('barWrap').hidden = true; $('go').hidden = false; $('keys').hidden = false;
       setStatus('Clique para entrar na trilha.');
     }
-    window.__walk = {
+    window.__walk = { audio,
       ready: true, backend: renderer.backend, renderer, walker, state, weather, cam,
       startRecording() { frameN = 0; recording = true; renderer.gpuSamples.length = 0; renderer.recording = true; },
       stopRecording() { recording = false; renderer.recording = false; return { frames: Array.from(frameLog.subarray(1, frameN)), cpu: Array.from(cpuLog.subarray(1, frameN)), gpu: renderer.gpuSamples.slice() }; },

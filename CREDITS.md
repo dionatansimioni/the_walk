@@ -10,3 +10,4 @@ Fonte: https://www.swisstopo.admin.ch (termos de uso dos dados abertos: https://
 - **Samambaia** — Poly Haven, fern_02 (malha reduzida e textura), CC0 1.0.
 - **Rochedo e tronco caído** — Poly Haven, boulder_01 e dead_tree_trunk (geometria reduzida), CC0 1.0.
 - **Folhas de arbusto** — Poly Haven, periwinkle_plant (recorte de textura), CC0 1.0.
+- **Áudio** (Wikimedia Commons, todos CC0 1.0): "Howling wind" (Tvabutzku1234) — vento; "433589 jackthemurray stream-river-water-up-close" (jackthemurray) — água; "Walking-on-gravel-38827" — passos (retimbrados para grama, rocha, neve e mata); "Fringilla coelebs singing in Norfolk, England" (Adam Clark) — canto de tentilhão. Preparo: `tools/fetch-commons-audio.mjs` e `tools/make-audio.sh`. Insetos e respiração continuam sintetizados.

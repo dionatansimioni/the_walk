@@ -1,5 +1,6 @@
-// Áudio 100% procedural (Web Audio): vento, água, insetos, passos por tipo de piso, respiração,
-// cantos de ave. Nenhum arquivo de som. Só é criado após um gesto do usuário.
+// Áudio (Web Audio). Vento, água, passos e canto de ave vêm de gravações reais CC0 (Wikimedia Commons, ver CREDITS.md),
+// embutidas em Opus; insetos e respiração continuam sintetizados. Se a decodificação falhar, tudo cai de volta
+// para a síntese procedural. Só é criado após um gesto do usuário.
 import { SURFACE } from './surface.js';
 import { LAKE } from './terrain.js';
 
@@ -24,8 +25,20 @@ export function pinkNoise(n, seed = 1) {
   return out;
 }
 
+/** Início (s) de cada passo no arquivo steps.opus (cascalho), detectado por energia. */
+export const STEP_OFFSETS = [0.27, 0.95, 1.4, 1.68, 2.29, 2.7, 3.02, 3.7, 4.11, 4.39, 5.01, 5.35, 5.65, 6.0];
+const STEP_LEN = 0.3;
+/** Como cada piso reaproveita o passo gravado: velocidade (timbre), filtros e ganho. */
+export const STEP_STYLE = {
+  [SURFACE.GRAVEL]: { rate: 1.0, lp: 12000, hp: 120, gain: 1.0 },
+  [SURFACE.ROCK]: { rate: 1.22, lp: 12000, hp: 500, gain: 0.85 },
+  [SURFACE.SNOW]: { rate: 0.62, lp: 1700, hp: 60, gain: 0.8 },
+  [SURFACE.FOREST]: { rate: 0.7, lp: 2200, hp: 60, gain: 0.55 },
+  default: { rate: 0.82, lp: 2800, hp: 60, gain: 0.5 },   // grama
+};
+
 export class WalkAudio {
-  constructor() { this.ctx = null; this.muted = false; this.timers = { bird: 6, cricket: 0 }; this.lastBreath = 0; }
+  constructor(samples = null) { this.samples = samples; this.real = null; this.ctx = null; this.muted = false; this.timers = { bird: 6, cricket: 0 }; this.lastBreath = 0; }
 
   /** Cria o grafo. Chamar dentro de um evento de clique/tecla. */
   start() {
@@ -66,6 +79,23 @@ export class WalkAudio {
     il.connect(ilg).connect(base.gain); il.start();
     ci.connect(cf).connect(base).connect(this.insectG).connect(this.master);
     this.gustT = 0; this.gust = 0.3; this.gustTarget = 0.3;
+    this.loadReal();
+  }
+
+  /** Decodifica as gravações; ao terminar, silencia a síntese de vento/água e passa a usar as reais. */
+  async loadReal() {
+    if (!this.samples) return;
+    try {
+      const ctx = this.ctx, dec = (b) => ctx.decodeAudioData(b.slice().buffer);
+      const [wind, water, birds, steps] = await Promise.all([dec(this.samples.wind), dec(this.samples.water), dec(this.samples.birds), dec(this.samples.steps)]);
+      const loopOf = (buf) => { const n = ctx.createBufferSource(); n.buffer = buf; n.loop = true; n.start(0, Math.random() * buf.duration); return n; };
+      const wf = ctx.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 3000; this.rWindF = wf;
+      this.rWindG = ctx.createGain(); this.rWindG.gain.value = 0; loopOf(wind).connect(wf).connect(this.rWindG).connect(this.master);
+      const af = ctx.createBiquadFilter(); af.type = 'lowpass'; af.frequency.value = 2600;
+      this.rWaterG = ctx.createGain(); this.rWaterG.gain.value = 0; loopOf(water).connect(af).connect(this.rWaterG).connect(this.master);
+      this.birdBuf = birds; this.stepBuf = steps; this.real = true;
+      this.windLowG.gain.cancelScheduledValues(0); this.windHighG.gain.cancelScheduledValues(0); this.waterG.gain.cancelScheduledValues(0);
+    } catch (e) { console.warn('áudio real indisponível, usando síntese:', e); this.real = false; }
   }
 
   setMuted(m) {
@@ -83,14 +113,22 @@ export class WalkAudio {
     this.gust += (this.gustTarget - this.gust) * (1 - Math.exp(-dt / 1.6));
     const alt = clamp((s.alt - 1700) / 1200, 0, 1);
     const wind = clamp(0.12 + s.wind * 0.55 + alt * 0.35, 0, 1) * (0.55 + 0.9 * this.gust);
+    if (this.real) {
+      this.windLowG.gain.value = 0; this.windHighG.gain.value = 0; this.waterG.gain.value = 0;
+      this.rWindG.gain.setTargetAtTime(Math.min(1, 0.05 + wind * 0.75) * (s.inForest ? 0.8 : 1), t, 0.3);
+      this.rWindF.frequency.setTargetAtTime(1400 + wind * 5200, t, 0.4);
+    } else
     this.windLowG.gain.setTargetAtTime(wind * 0.30, t, 0.25);
-    this.windHighG.gain.setTargetAtTime(wind * wind * 0.22 * (s.inForest ? 1.5 : 1), t, 0.25);
-    this.windHighF.frequency.setTargetAtTime(700 + wind * 1500, t, 0.3);
-    this.windLowF.frequency.setTargetAtTime(220 + wind * 420, t, 0.3);
+    if (!this.real) {
+      this.windHighG.gain.setTargetAtTime(wind * wind * 0.22 * (s.inForest ? 1.5 : 1), t, 0.25);
+      this.windHighF.frequency.setTargetAtTime(700 + wind * 1500, t, 0.3);
+      this.windLowF.frequency.setTargetAtTime(220 + wind * 420, t, 0.3);
+    }
     // Água: perto do lago.
     const dl = Math.hypot(s.x - LAKE.x, s.z - LAKE.z) - LAKE.r * 0.7;
     const water = clamp(1 - dl / 140, 0, 1);
-    this.waterG.gain.setTargetAtTime(water * water * 0.16, t, 0.4);
+    if (this.real) this.rWaterG.gain.setTargetAtTime(water * water * 0.5, t, 0.4);
+    else this.waterG.gain.setTargetAtTime(water * water * 0.16, t, 0.4);
     // Insetos.
     const day = clamp((s.sunElev - 8) / 14, 0, 1);
     this.insectG.gain.setTargetAtTime(day * s.meadow * (1 - alt) * 0.035 * (1 - s.wind * 0.6), t, 0.8);
@@ -103,6 +141,7 @@ export class WalkAudio {
   }
 
   chirp() {
+    if (this.real) return this.birdReal();
     const ctx = this.ctx, t = ctx.currentTime, p = ctx.createStereoPanner(); p.pan.value = Math.random() * 2 - 1;
     const g = ctx.createGain(); g.gain.value = 0; g.connect(p).connect(this.master);
     const n = 2 + (Math.random() * 3 | 0), f0 = 2400 + Math.random() * 1800;
@@ -114,6 +153,17 @@ export class WalkAudio {
     }
   }
 
+  /** Trecho aleatório do canto gravado (tentilhão), com entrada/saída suaves, posição e distância aleatórias. */
+  birdReal() {
+    const ctx = this.ctx, t = ctx.currentTime, buf = this.birdBuf, dur = 4 + Math.random() * 5;
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3500 + Math.random() * 6000;
+    const p = ctx.createStereoPanner(); p.pan.value = Math.random() * 1.6 - 0.8;
+    const g = ctx.createGain(), peak = 0.10 + Math.random() * 0.22;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + 0.4); g.gain.setValueAtTime(peak, t + dur - 0.8); g.gain.linearRampToValueAtTime(0, t + dur);
+    src.connect(lp).connect(g).connect(p).connect(this.master); src.start(t, Math.random() * (buf.duration - dur), dur);
+  }
+
   breathe(k) {
     const ctx = this.ctx, t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = this.noise;
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.9;
@@ -122,10 +172,23 @@ export class WalkAudio {
     src.connect(f).connect(g).connect(this.master); src.start(t, Math.random() * 3, 0.8);
   }
 
+  /** Passo gravado (cascalho) retimbrado por piso: velocidade de reprodução, filtros e ganho. */
+  stepReal(surface, vol, foot) {
+    const ctx = this.ctx, t = ctx.currentTime, st = STEP_STYLE[surface] ?? STEP_STYLE.default;
+    const src = ctx.createBufferSource(); src.buffer = this.stepBuf; src.playbackRate.value = st.rate * (0.94 + Math.random() * 0.12);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = st.lp;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = st.hp;
+    const pan = ctx.createStereoPanner(); pan.pan.value = foot * 0.12;
+    const g = ctx.createGain(), a = STEP_OFFSETS[(Math.random() * STEP_OFFSETS.length) | 0], len = STEP_LEN / src.playbackRate.value;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(st.gain * vol * 1.6, t + 0.006); g.gain.setValueAtTime(st.gain * vol * 1.6, t + len * 0.55); g.gain.linearRampToValueAtTime(0, t + len);
+    src.connect(lp).connect(hp).connect(g).connect(pan).connect(this.master); src.start(t, Math.max(0, a - 0.025), STEP_LEN + 0.03);
+  }
+
   /** Passo: timbre por piso; `speed` em m/s modula volume e brilho; foot = ±1 (pan). */
   footstep(surface, speed, foot) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const ctx = this.ctx, t = ctx.currentTime, vol = clamp(0.5 + speed * 0.3, 0.4, 1.3);
+    if (this.real && surface !== SURFACE.WATER) return this.stepReal(surface, vol, foot);
     const pan = ctx.createStereoPanner(); pan.pan.value = foot * 0.12; pan.connect(this.master);
     const burst = (type, freq, q, dur, gain, delay = 0, rate = 1) => {
       const src = ctx.createBufferSource(); src.buffer = this.white; src.playbackRate.value = rate * (0.9 + Math.random() * 0.2);
