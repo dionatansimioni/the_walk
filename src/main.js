@@ -35,6 +35,8 @@ if (params.has('w')) state.weatherIdx = Math.min(WEATHER.length - 1, +params.get
 if (params.has('cloud')) WEATHER[state.weatherIdx].cloud = +params.get('cloud');
 
 const keys = new Set();
+// Câmera livre (voo): V liga/desliga; WASD + Q/E (ou Espaço) para subir/descer; Shift = turbo; roda do mouse ajusta a velocidade.
+const free = { on: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 80 };
 let locked = false, yawInput = 0, pitchInput = 0;
 let renderer, walker, ground, terrain, herd, birds, butterflies;
 const audio = new WalkAudio();
@@ -81,6 +83,7 @@ addEventListener('keydown', (e) => {
     case 'KeyC': state.weatherIdx = (state.weatherIdx + 1) % WEATHER.length; toast('Clima: ' + WEATHER[state.weatherIdx].name); break;
     case 'KeyM': audio.start(); audio.setMuted(!audio.muted); toast(audio.muted ? 'Som desligado' : 'Som ligado'); break;
     case 'KeyP': state.paused = !state.paused; toast(state.paused ? 'Hora fixa' : 'Tempo correndo'); break;
+    case 'KeyV': toggleFree(); break;
     case 'KeyH': state.hud = !state.hud; $('hud').classList.toggle('on', state.hud); break;
     case 'KeyF': state.perf = !state.perf; $('perf').style.display = state.perf ? 'block' : 'none'; break;
   }
@@ -97,6 +100,16 @@ document.addEventListener('pointerlockchange', () => {
   $('card').classList.toggle('hide', locked || !renderer);
   if (!locked && renderer) { $('go').hidden = false; $('go').textContent = 'Continuar'; $('keys').hidden = false; }
 });
+function toggleFree() {
+  free.on = !free.on;
+  if (free.on) { free.x = cam.ex; free.y = cam.ey + 30; free.z = cam.ez; free.yaw = walker.yaw; free.pitch = walker.pitch; }
+  toast(free.on ? `Câmera livre — ${Math.round(free.speed)} m/s (roda do mouse muda a velocidade, Shift = turbo, V volta)` : 'De volta à trilha');
+}
+addEventListener('wheel', (e) => {
+  if (!free.on) return;
+  free.speed = Math.min(2500, Math.max(5, free.speed * Math.exp(-e.deltaY * 0.0015)));
+  toast(`Câmera livre — ${Math.round(free.speed)} m/s`);
+}, { passive: true });
 function startWalk() { canvas.requestPointerLock?.(); canvas.focus(); audio.start(); }
 $('go').addEventListener('click', startWalk);
 function bindCanvas() { canvas.addEventListener('click', () => { if (renderer && !locked) startWalk(); }); }
@@ -167,6 +180,21 @@ function frame(now) {
   weather.snow += (wt.snow - weather.snow) * k; weather.wind += (wt.wind - weather.wind) * k;
   computeSky(state.hour, weather.cloud, sky);
 
+  // Câmera livre: voa sem corpo simulado (o caminhante fica parado onde estava).
+  if (free.on) {
+    free.yaw += yawInput; free.pitch = Math.max(-1.55, Math.min(1.55, free.pitch + pitchInput)); yawInput = 0; pitchInput = 0;
+    if (locked || AUTO) {
+      const sp = free.speed * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 5 : 1) * dt;
+      const cy = Math.cos(free.yaw), sy = Math.sin(free.yaw), cp = Math.cos(free.pitch), sp2 = Math.sin(free.pitch);
+      const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+      const u = (keys.has('KeyE') || keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
+      free.x += (-sy * cp * f + cy * r) * sp; free.z += (-cy * cp * f - sy * r) * sp; free.y += (sp2 * f + u) * sp;
+    }
+    const lim = 3070;                                           // mantém dentro do mundo
+    free.x = Math.max(-lim, Math.min(lim, free.x)); free.z = Math.max(-lim, Math.min(lim, free.z));
+    free.y = Math.max(heightAt(terrain.data, free.x, free.z) + 2, Math.min(6000, free.y));   // nunca atravessa o chão
+  } else
   // Caminhada.
   if (locked || AUTO) {
     walker.yaw += yawInput; walker.pitch = Math.max(-1.45, Math.min(1.45, walker.pitch + pitchInput));
@@ -184,15 +212,19 @@ function frame(now) {
     updateWalker(walker, dt, 0, 0, false);     // parado: só assenta no chão
   }
 
-  cam.ex = walker.eyeX; cam.ey = walker.eyeY; cam.ez = walker.eyeZ;
-  cam.yaw = walker.yaw; cam.pitch = walker.pitch; cam.roll = walker.roll; cam.pitchBob = walker.pitchBob;
-  cam.fovKick = walker.fovKick; cam.time = now / 1000;
+  if (free.on) {
+    cam.ex = free.x; cam.ey = free.y; cam.ez = free.z; cam.yaw = free.yaw; cam.pitch = free.pitch; cam.roll = 0; cam.pitchBob = 0; cam.fovKick = 0;
+  } else {
+    cam.ex = walker.eyeX; cam.ey = walker.eyeY; cam.ez = walker.eyeZ;
+    cam.yaw = walker.yaw; cam.pitch = walker.pitch; cam.roll = walker.roll; cam.pitchBob = walker.pitchBob; cam.fovKick = walker.fovKick;
+  }
+  cam.time = now / 1000;
   // Fauna.
   herd.update(dt); renderer.setByName.cows.update(herd.out);
   birds.update(dt, cam.time); renderer.setByName.birds.update(birds.out);
   butterflies.update(cam.time, walker.x, walker.z, meadowAt(terrain.data, walker.x, walker.z)); renderer.setByName.butterflies.update(butterflies.out);
   // Áudio: passos, sinos e ambiente.
-  if (walker.stepEvent) audio.footstep(surfaceAt(terrain.data, walker.x, walker.z, weather.snow), walker.lastStepSpeed, walker.stepEvent);
+  if (!free.on && walker.stepEvent) audio.footstep(surfaceAt(terrain.data, walker.x, walker.z, weather.snow), walker.lastStepSpeed, walker.stepEvent);
   for (let i = 0; i < herd.nRing; i++) {
     const c = herd.ringing[i], dx = herd.x[c] - walker.x, dz = herd.z[c] - walker.z;
     const dist = Math.hypot(dx, dz) || 1;
@@ -200,7 +232,7 @@ function frame(now) {
   }
   audioT += dt;
   if (audioT > 0.1) {
-    audio.update(audioT, { wind: weather.wind, alt: walker.groundY, x: walker.x, z: walker.z, sunElev: sky.elevation, effort: walker.effort, breath: walker.breath, meadow: meadowAt(terrain.data, walker.x, walker.z), inForest: false });
+    audio.update(audioT, { wind: weather.wind, alt: free.on ? free.y : walker.groundY, x: free.on ? free.x : walker.x, z: free.on ? free.z : walker.z, sunElev: sky.elevation, effort: walker.effort, breath: walker.breath, meadow: meadowAt(terrain.data, walker.x, walker.z), inForest: false });
     audioT = 0;
   }
   const c0 = performance.now();
@@ -221,8 +253,8 @@ function frame(now) {
   hudT += dt;
   if (hudT > 0.25) {
     hudT = 0;
-    $('alt').textContent = Math.round(walker.groundY + EYE_HEIGHT);
-    const deg = ((-walker.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    $('alt').textContent = Math.round(free.on ? free.y : walker.groundY + EYE_HEIGHT);
+    const deg = ((-(free.on ? free.yaw : walker.yaw) * 180 / Math.PI) % 360 + 360) % 360;
     $('hdg').textContent = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(deg / 45) % 8] + ' ' + Math.round(deg) + '°';
     const hh = Math.floor(state.hour), mm = Math.floor((state.hour - hh) * 60);
     $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
