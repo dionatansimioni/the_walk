@@ -133,10 +133,14 @@ function paintFern(c, S, r) {
 }
 
 /** Gera as camadas e a cadeia de mips: [camada][mip] de ImageBitmap. Só no navegador (OffscreenCanvas). */
-export async function makeFoliage(twigsBytes = null) {
+export async function makeFoliage(twigsBytes = null, fernBytes = null) {
   const S = FOLIAGE_SIZE, painters = [paintSpruce, paintLarch, paintShrub, paintFern], out = [];
   let sheet = null;
   if (twigsBytes) sheet = twigSheet(await createImageBitmap(new Blob([twigsBytes], { type: 'image/jpeg' })), [0.95, 1.0, 0.82]);
+  if (fernBytes) {                                   // samambaia real: a própria malha importada recorta a silhueta
+    const fb = await createImageBitmap(new Blob([fernBytes], { type: 'image/png' }));
+    painters[3] = (c, S2) => { c.drawImage(fb, 0, 0, S2, S2); };
+  }
   if (sheet) painters[0] = (c, S2, r) => paintSpruceReal(c, S2, r, sheet);
   for (let l = 0; l < FOLIAGE_LAYERS; l++) {
     const cv = new OffscreenCanvas(S, S), c = cv.getContext('2d');

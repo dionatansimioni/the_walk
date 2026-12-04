@@ -19,7 +19,7 @@ const wgslMin = {
 const out = await build({
   entryPoints: ['src/main.js'], bundle: true, write: false, format: 'iife', target: 'chrome120',
   minify: !dev, sourcemap: false, plugins: [wgslMin], legalComments: 'none',
-  loader: { '.z': 'binary', '.jpg': 'binary' },   // dados do mundo embutidos como Uint8Array (base64 no HTML)
+  loader: { '.z': 'binary', '.jpg': 'binary', '.png': 'binary', '.bin': 'binary' },   // dados do mundo embutidos como Uint8Array (base64 no HTML)
 });
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = readFileSync('src/template.html', 'utf8').replace('/*__SCRIPT__*/', () => js);

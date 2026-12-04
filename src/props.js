@@ -112,7 +112,7 @@ const inExcl = (ex, x, z) => { for (const e of ex) { const dx = x - e[0], dz = z
  * @returns {{spruce, larch, arolla, shrubs}} listas de instâncias
  */
 export function placeForest(data, exclusions, rgb = null) {
-  const spruce = new InstList(70000), larch = new InstList(70000), arolla = new InstList(40000), shrubs = new InstList(120000), ferns = new InstList(90000);
+  const spruce = new InstList(70000), larch = new InstList(70000), arolla = new InstList(40000), shrubs = new InstList(120000), ferns = [0, 1, 2, 3].map(() => new InstList(24000));
   const flowers = [0, 1, 2, 3].map(() => new InstList(45000));
   const logs = new InstList(16000), stumps = new InstList(16000), boulders = [0, 1].map(() => new InstList(14000)), moss = new InstList(60000);
   const r = rng(2024), CELLM = 5.2, nC = Math.floor(WORLD / CELLM);
@@ -145,7 +145,7 @@ export function placeForest(data, exclusions, rgb = null) {
     if (veg < 0.1) continue;
     const pv = r();
     if (f > 0.04 && f < 0.85) {                                   // borda e interior da mata: samambaias e arbustos
-      if (pv < 0.5 * veg) ferns.add(x, y - 0.03, z, 0.7 + 0.9 * r(), r() * 6.283, r(), 0.5, 0.8 + 0.4 * r());
+      if (pv < 0.5 * veg) ferns[Math.floor(r() * 4) & 3].add(x, y - 0.03, z, 0.7 + 0.9 * r(), r() * 6.283, r(), 0.5, 0.8 + 0.4 * r());
       else if (pv < 0.62) shrubs.add(x, y - 0.05, z, 0.6 + r() * 0.9, r() * 6.283, r(), 0.6, 0.8 + 0.4 * r());
     } else if (f <= 0.04) {                                       // prado: flores em manchas + moitas
       const patch = stand(x * 1.7 + 11, z * 1.7 - 5);                // manchas de ~40 m: flores agrupadas por espécie

@@ -5,6 +5,12 @@ import albedoJpg from '../assets/world/albedo.jpg';
 import detailJpg from '../assets/tex/detail.jpg';
 import normalJpg from '../assets/tex/normal.jpg';
 import twigsJpg from '../assets/tex/twigs.jpg';
+import fern0Bin from '../assets/models/fern0.bin';
+import fern1Bin from '../assets/models/fern1.bin';
+import fern2Bin from '../assets/models/fern2.bin';
+import fern3Bin from '../assets/models/fern3.bin';
+import fernPng from '../assets/tex/fern.png';
+import { parseModel, toGameMesh } from './imported.js';
 import { loadAlbedo, loadDetail } from './world.js';
 import { INST_FLOATS } from './props.js';
 import { logMesh, stumpMesh, mossRockMesh, mossPatchMesh } from './forestfloor.js';
@@ -145,11 +151,11 @@ function applyPose() {
   }
   const g = params.get('goto');   // ?goto=logs|stumps|moss|boulders0[,n]: aproxima-se da n-ésima instância (depuração)
   if (g && window.__forest) {
-    const [nm, nth = 0] = g.split(','), l = nm.startsWith('boulders') ? window.__forest.boulders[+nm.slice(8)] : window.__forest[nm];
+    const [nm, nth = 0, dist = 5] = g.split(','), l = /\d$/.test(nm) ? window.__forest[nm.slice(0, -1)][+nm.slice(-1)] : window.__forest[nm];
     const a = l.a, t0 = terrain.trail, idx = Array.from({ length: l.n }, (_, i) => i);
     idx.sort((p, q) => Math.hypot(a[p * 8] - t0.x[0], a[p * 8 + 2] - t0.z[0]) - Math.hypot(a[q * 8] - t0.x[0], a[q * 8 + 2] - t0.z[0]));   // da mais próxima do início
     const o = idx[Math.min(l.n - 1, +nth)] * INST_FLOATS;
-    walker.x = a[o] - 5; walker.z = a[o + 2] + 1; walker.yaw = -Math.PI / 2; walker.pitch = -0.28; walker.groundY = heightAt(terrain.data, walker.x, walker.z);
+    walker.x = a[o] - dist; walker.z = a[o + 2] + 0.2; walker.yaw = -Math.PI / 2; walker.pitch = -Math.atan(0.9 / dist); walker.groundY = heightAt(terrain.data, walker.x, walker.z);
     return;
   }
   const p = params.get('pose');
@@ -286,7 +292,7 @@ async function boot() {
     setStatus('Lendo a fotografia aérea…', 0.03);
     const alb = await loadAlbedo(albedoJpg);
     terrain = await generateTerrain({ heightsZ, rgb: alb.rgb }, (p) => setStatus('Esculpindo as montanhas…', 0.1 + p * 0.7), () => new Promise((r) => setTimeout(r, 0)));
-    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg); terrain.detailN = await loadDetail(normalJpg); terrain.foliage = await makeFoliage(twigsJpg);
+    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg); terrain.detailN = await loadDetail(normalJpg); terrain.foliage = await makeFoliage(twigsJpg, fernPng);
     setStatus('Preparando a GPU…', 0.85);
     setStatus('Plantando a floresta…', 0.82);
     await new Promise((r) => setTimeout(r, 0));
@@ -298,6 +304,7 @@ async function boot() {
     herd = new Herd(terrain.data, bellSpots, 5);
     birds = new Birds(terrain.data, 6);
     butterflies = new Butterflies(terrain.data, 28);
+    const fernModels = [fern0Bin, fern1Bin, fern2Bin, fern3Bin].map((b) => parseModel(b).map((l) => toGameMesh(l, { cls: 4, layer: 3, scale: 2.3, swayFromY: 0.9, color: [0.72, 0.9, 0.62] })));
     const models = [
       { name: 'cows', lods: [M.cowMesh(1)], instances: herd.out, dynamic: true, radius: 2 },
       { name: 'birds', lods: [M.birdMesh()], instances: birds.out, dynamic: true, radius: 6 },
@@ -305,7 +312,7 @@ async function boot() {
       { name: 'spruce', lods: [spruceMesh(0, 1), spruceMesh(1, 1), spruceMesh(2, 1)], instances: forest.spruce.data(), dist: [180, 700, 9000], radius: 9 },
       { name: 'larch', lods: [larchMesh(0, 1), larchMesh(1, 1), larchMesh(2, 1)], instances: forest.larch.data(), dist: [180, 700, 9000], radius: 8 },
       { name: 'arolla', lods: [arollaMesh(0, 1), arollaMesh(1, 1), arollaMesh(2, 1)], instances: forest.arolla.data(), dist: [160, 600, 9000], radius: 6 },
-      { name: 'ferns', lods: [fernMesh(0, 1), fernMesh(1, 1)], instances: forest.ferns.data(), dist: [35, 120, 200], radius: 1.4 },
+      ...fernModels.map((lods, k) => ({ name: 'ferns' + k, lods, instances: forest.ferns[k].data(), dist: [30, 90, 160], radius: 1.0 })),
       ...[0, 1, 2, 3].map((k) => ({ name: 'flowers' + k, lods: [flowerMesh(0, k, 1), flowerMesh(1, k, 1)], instances: forest.flowers[k].data(), dist: [30, 90, 140], radius: 0.6 })),
       { name: 'shrubs', lods: [shrubMesh(0, 1), shrubMesh(1, 1)], instances: forest.shrubs.data(), dist: [70, 300, 380], radius: 1.6 },
       { name: 'logs', lods: [logMesh(0, 1), logMesh(1, 2)], instances: forest.logs.data(), dist: [120, 260, 260], radius: 4 },
