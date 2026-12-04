@@ -63,7 +63,7 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let sunD = G.sun.xyz;
   let ndl = max(dot(n, sunD), 0.0);
   let direct = G.sunCol.rgb * ndl * a.z * sunShadow(wp, n);
-  let sky = mix(G.ground.rgb, G.ambient.rgb, clamp(n.y * 0.5 + 0.5, 0.0, 1.0)) * (0.30 + 0.70 * a.w);
+  let sky = mix(G.ground.rgb, G.ambient.rgb, clamp(n.y * 0.5 + 0.5, 0.0, 1.0)) * (0.30 + 0.70 * a.w) * vec3f(1.08, 1.06, 0.78);
   var col = m.alb * (direct + sky * 2.5);
 
   // Neve é levemente translúcida/brilhante: sobe a base ambiente e dá um brilho de espalhamento.

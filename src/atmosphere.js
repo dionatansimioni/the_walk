@@ -75,7 +75,7 @@ export function computeSky(hours, cloud, out) {
     out.zenith[k] += (zl * 0.9 - out.zenith[k]) * c * 0.75;
     out.horizon[k] += (hl * 0.95 - out.horizon[k]) * c * 0.65;
     out.ambient[k] *= 1 + 0.25 * c;
-    out.ground[k] = out.sunCol[k] * 0.045 + out.ambient[k] * 0.18;
+    out.ground[k] = (out.sunCol[k] * 0.07 + out.ambient[k] * 0.22) * [1.3, 1.22, 0.7][k];   // reflexo quente e esverdeado do solo e das copas
   }
   // Alpenglow: máximo com o sol de 0° a ~5°, praticamente só com céu aberto.
   out.alpenglow = clamp(1 - Math.abs(e - 1.5) / 7, 0, 1) * (1 - c);

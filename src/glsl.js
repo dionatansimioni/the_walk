@@ -200,7 +200,7 @@ void main(){
   m.alb*=mix(1.0,0.62+0.75*rk,m.rock);
   float ndl=max(dot(n,G.sun.xyz),0.0);
   vec3 direct=G.sunCol.rgb*ndl*a.z*sunShadow(wp,n);
-  vec3 sky=mix(G.ground.rgb,G.ambient.rgb,clamp(n.y*0.5+0.5,0.0,1.0))*(0.30+0.70*a.w);
+  vec3 sky=mix(G.ground.rgb,G.ambient.rgb,clamp(n.y*0.5+0.5,0.0,1.0))*(0.30+0.70*a.w)*vec3(1.08,1.06,0.78);
   vec3 col=m.alb*(direct+sky*2.5);
   col+=m.snow*m.alb*G.ambient.rgb*0.5;
   vec3 V=normalize(G.cam.xyz-wp);
@@ -422,7 +422,7 @@ void main(){
   vec3 direct=G.sunCol.rgb*ndl*a.z*sh;
   float back=pow(max(dot(-V,sunD),0.0),3.0)*a.z*sh;
   vec3 trans=G.sunCol.rgb*base*back*0.9;
-  vec3 sky=mix(G.ground.rgb,G.ambient.rgb,0.65)*(0.35+0.65*a.w);
+  vec3 sky=mix(G.ground.rgb,G.ambient.rgb,0.65)*(0.35+0.65*a.w)*vec3(1.08,1.06,0.78);
   vec3 col=base*(direct+sky*2.5)+trans;
   oCol=vec4(applyFog(col,vWp),1.0);
 }`;
