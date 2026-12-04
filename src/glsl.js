@@ -160,7 +160,7 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   alb=mix(alb,mix(snowC,iceC,glacier*0.7),snowProc);
   float tm=tf.y*(1.0-snow*0.7);
   vec3 dirt=mix(vec3(0.17,0.125,0.078),vec3(0.115,0.088,0.058),n2);
-  dirt=mix(dirt,vec3(0.22,0.20,0.17),smoothstep(0.62,0.8,n3)*0.7);
+  dirt=mix(dirt,vec3(0.165,0.14,0.105),smoothstep(0.62,0.8,n3)*0.5);
   dirt*=0.8+0.4*n3;
   alb=mix(alb,dirt,smoothstep(0.05,0.85,tm));
   float dh=h-G.world.w, shore=(1.0-smoothstep(0.0,2.2,dh))*(1.0-smoothstep(G.lake.z,G.lake.z+6.0,distance(wp.xz,G.lake.xy)));
@@ -311,7 +311,7 @@ void main(){
   refl+=G.sunCol.rgb*(pow(sd,900.0)*18.0+pow(sd,80.0)*0.5)*(1.0-G.sunCol.w*0.8);
   vec3 bed=vec3(0.09,0.085,0.075)*(G.sunCol.rgb*0.18+G.ambient.rgb*0.7);
   vec3 absorb=exp(-depth*vec3(0.55,0.16,0.10));
-  vec3 scatter=vec3(0.012,0.085,0.10)*(G.sunCol.rgb*0.22+G.ambient.rgb*0.9)*(1.0-exp(-depth*0.35));
+  vec3 scatter=vec3(0.010,0.11,0.125)*(G.sunCol.rgb*0.22+G.ambient.rgb*0.9)*(1.0-exp(-depth*0.7));
   vec3 col=mix(bed*absorb+scatter,refl,fres);
   col=applyFogV(col,wp);
   float alpha=clamp(max(1.0-exp(-depth*1.3),fres*0.8),0.0,1.0)*smoothstep(0.0,0.06,depth);

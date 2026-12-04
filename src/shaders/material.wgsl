@@ -102,7 +102,7 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   // ---- Trilha (terra batida com cascalho) ----
   let tm = tf.y * (1.0 - snow * 0.7);
   var dirt = mix(vec3f(0.17, 0.125, 0.078), vec3f(0.115, 0.088, 0.058), n2);
-  dirt = mix(dirt, vec3f(0.22, 0.20, 0.17), smoothstep(0.62, 0.8, n3) * 0.7);
+  dirt = mix(dirt, vec3f(0.165, 0.14, 0.105), smoothstep(0.62, 0.8, n3) * 0.5);
   dirt *= 0.8 + 0.4 * n3;
   alb = mix(alb, dirt, smoothstep(0.05, 0.85, tm));
 

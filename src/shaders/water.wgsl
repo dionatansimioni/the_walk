@@ -89,7 +89,7 @@ fn fs(i: VOut) -> @location(0) vec4f {
   // Água: cor de fundo (leito) atenuada + dispersão turquesa que cresce com a profundidade.
   let bed = vec3f(0.09, 0.085, 0.075) * (G.sunCol.rgb * 0.18 + G.ambient.rgb * 0.7);
   let absorb = exp(-depth * vec3f(0.55, 0.16, 0.10));
-  let scatter = vec3f(0.012, 0.085, 0.10) * (G.sunCol.rgb * 0.22 + G.ambient.rgb * 0.9) * (1.0 - exp(-depth * 0.35));
+  let scatter = vec3f(0.010, 0.11, 0.125) * (G.sunCol.rgb * 0.22 + G.ambient.rgb * 0.9) * (1.0 - exp(-depth * 0.7));
   var col = bed * absorb + scatter;
   col = mix(col, refl, fres);
   col = applyFogV(col, wp);

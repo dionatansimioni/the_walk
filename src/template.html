@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Walk — Trilha nos Alpes</title>
-<meta name="description" content="Caminhada contemplativa por uma trilha nos Alpes suíços, gerada 100% por código (WebGPU, com modo WebGL2 de compatibilidade).">
+<meta name="description" content="Caminhada contemplativa por uma trilha nos Alpes suíços, com relevo real de Zermatt/Matterhorn (swisstopo), WebGPU e modo WebGL2 de compatibilidade.">
 <style>
   :root { color-scheme: dark; --fg: #f3efe6; --dim: rgba(243,239,230,.62); --accent: #ffd9a0; }
   * { box-sizing: border-box; }
@@ -28,6 +28,7 @@
   .gfx select { font: inherit; color: var(--fg); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); border-radius: 8px; padding: 4px 10px; margin-left: 8px; }
   .gfx select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .gfx option { color: #111; }
+  .credits { margin: 26px auto 0; max-width: 520px; color: var(--dim); font-size: 11.5px; line-height: 1.55; opacity: .75; }
   .mode { margin-top: 6px; font-size: 12px; opacity: .8; }
   .err { color: #ffb4a8; white-space: pre-wrap; text-align: left; font: 12px/1.5 ui-monospace, monospace; background: rgba(0,0,0,.45); padding: 14px; border-radius: 10px; margin-top: 18px; max-height: 40vh; overflow: auto; }
   #hud { position: fixed; left: 20px; bottom: 18px; color: var(--fg); text-shadow: 0 1px 6px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; letter-spacing: .06em; font-size: 13px; opacity: 0; transition: opacity .8s ease; pointer-events: none; }
@@ -69,6 +70,7 @@
       </select>
       <div class="mode" id="mode"></div>
     </div>
+    <p class="credits">Relevo e imagem aérea © swisstopo (Zermatt, Matterhorn) · texturas ambientCG, modelos e texturas Poly Haven e gravações da Wikimedia Commons, todos CC0 · detalhes em CREDITS.md</p>
     <div class="err" id="err" hidden></div>
   </div>
 </div>
