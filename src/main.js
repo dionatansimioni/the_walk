@@ -4,6 +4,7 @@ import heightsZ from '../assets/world/heights.z';
 import albedoJpg from '../assets/world/albedo.jpg';
 import detailJpg from '../assets/tex/detail.jpg';
 import normalJpg from '../assets/tex/normal.jpg';
+import twigsJpg from '../assets/tex/twigs.jpg';
 import { loadAlbedo, loadDetail } from './world.js';
 import { INST_FLOATS } from './props.js';
 import { logMesh, stumpMesh, mossRockMesh, mossPatchMesh } from './forestfloor.js';
@@ -285,7 +286,7 @@ async function boot() {
     setStatus('Lendo a fotografia aérea…', 0.03);
     const alb = await loadAlbedo(albedoJpg);
     terrain = await generateTerrain({ heightsZ, rgb: alb.rgb }, (p) => setStatus('Esculpindo as montanhas…', 0.1 + p * 0.7), () => new Promise((r) => setTimeout(r, 0)));
-    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg); terrain.detailN = await loadDetail(normalJpg); terrain.foliage = await makeFoliage();
+    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg); terrain.detailN = await loadDetail(normalJpg); terrain.foliage = await makeFoliage(twigsJpg);
     setStatus('Preparando a GPU…', 0.85);
     setStatus('Plantando a floresta…', 0.82);
     await new Promise((r) => setTimeout(r, 0));

@@ -6,3 +6,4 @@
 
 Fonte: https://www.swisstopo.admin.ch (termos de uso dos dados abertos: https://www.swisstopo.admin.ch/en/geodata-terms-of-use)
 - **Texturas de detalhe** — ambientCG (Grass004, Gravel023, Rock030, Ground037, Wood049), CC0 1.0.
+- **Ramos de abeto fotográficos** — Poly Haven, fir_sapling_medium (textura de ramilhetes), CC0 1.0.

@@ -40,6 +40,41 @@ function paintSpruce(c, S, r) {
   }
 }
 
+// Retângulos (x, y, largura, altura) dos ramos fotográficos no recorte assets/tex/twigs.jpg (Poly Haven, CC0).
+const TWIGS = [[5, 5, 245, 280], [480, 0, 290, 340], [125, 370, 345, 385], [460, 425, 330, 385]];
+
+/** Converte o recorte (fundo preto) em um canvas com alfa a partir da luminância máxima. */
+function twigSheet(bmp, shade) {
+  const cv = new OffscreenCanvas(bmp.width, bmp.height), c = cv.getContext('2d', { willReadFrequently: true });
+  c.drawImage(bmp, 0, 0);
+  const im = c.getImageData(0, 0, bmp.width, bmp.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const m = Math.max(d[i], d[i + 1], d[i + 2]) / 255;
+    d[i + 3] = Math.max(0, Math.min(1, (m - 0.05) / 0.12)) * 255;
+    d[i] *= shade[0]; d[i + 1] *= shade[1]; d[i + 2] *= shade[2];
+  }
+  c.putImageData(im, 0, 0);
+  return cv;
+}
+
+/** Ramo de abeto com ramilhetes FOTOGRÁFICOS reais: caule central e ramilhetes em espinha de peixe, de cada lado. */
+function paintSpruceReal(c, S, r, sheet) {
+  c.lineCap = 'round';
+  c.strokeStyle = hsl(28, 28, 14); c.lineWidth = 6; c.beginPath(); c.moveTo(S * 0.5, S * 0.02); c.lineTo(S * 0.5, S * 0.98); c.stroke();
+  const put = (x, y, theta, size, flip) => {
+    const [sx, sy, w, h] = TWIGS[Math.floor(r() * TWIGS.length)], k = size / h;
+    c.save(); c.translate(x, y); c.rotate(theta); c.scale(flip * k, k);
+    c.drawImage(sheet, sx, sy, w, h, -w / 2, -h, w, h);
+    c.restore();
+  };
+  const N = 22;
+  for (let i = N - 1; i >= 0; i--) {
+    const t = 0.1 + 0.88 * (i / N), y = S * t, reach = S * (0.20 + 0.24 * Math.sin(Math.PI * Math.min(1, 0.18 + 0.85 * t)));
+    for (const side of [-1, 1]) put(S * 0.5, y, side * (0.95 + 0.4 * r()), reach * (0.85 + 0.3 * r()), side);
+  }
+  put(S * 0.5, S * 0.26, 0, S * 0.3, r() < 0.5 ? 1 : -1);          // ponta
+}
+
 /** Lariço: tufos de agulhas macias saindo de gemas ao longo do ramo (verde claro e fresco). */
 function paintLarch(c, S, r) {
   c.lineCap = 'round';
@@ -98,8 +133,11 @@ function paintFern(c, S, r) {
 }
 
 /** Gera as camadas e a cadeia de mips: [camada][mip] de ImageBitmap. Só no navegador (OffscreenCanvas). */
-export async function makeFoliage() {
+export async function makeFoliage(twigsBytes = null) {
   const S = FOLIAGE_SIZE, painters = [paintSpruce, paintLarch, paintShrub, paintFern], out = [];
+  let sheet = null;
+  if (twigsBytes) sheet = twigSheet(await createImageBitmap(new Blob([twigsBytes], { type: 'image/jpeg' })), [0.95, 1.0, 0.82]);
+  if (sheet) painters[0] = (c, S2, r) => paintSpruceReal(c, S2, r, sheet);
   for (let l = 0; l < FOLIAGE_LAYERS; l++) {
     const cv = new OffscreenCanvas(S, S), c = cv.getContext('2d');
     painters[l](c, S, rng(1234 + l * 77));
