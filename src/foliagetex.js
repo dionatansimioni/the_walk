@@ -75,6 +75,29 @@ function paintSpruceReal(c, S, r, sheet) {
   put(S * 0.5, S * 0.26, 0, S * 0.3, r() < 0.5 ? 1 : -1);          // ponta
 }
 
+// Folhas fotográficas (Poly Haven periwinkle_plant, CC0) no recorte assets/tex/leaves.jpg: retângulos (x, y, w, h).
+const LEAVES = [[38, 35, 70, 70], [100, 120, 170, 85], [490, 65, 170, 85], [480, 270, 185, 100], [455, 675, 200, 100], [240, 818, 275, 172], [510, 815, 280, 178], [40, 230, 108, 190], [800, 38, 80, 68]];
+
+/** Arbusto com folhas fotográficas reais: galhos finos com folhas de tamanhos variados. */
+function paintShrubReal(c, S, r, sheet) {
+  c.lineCap = 'round';
+  const stem = (x0, y0, x1, y1, w) => { c.strokeStyle = hsl(26, 30, 17); c.lineWidth = w; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); };
+  stem(S * 0.5, S * 0.02, S * 0.5, S * 0.98, 6);
+  const leaf = (x, y, ang, len) => {
+    const [sx, sy, w, h] = LEAVES[Math.floor(r() * LEAVES.length)], k = len / Math.max(w, h);
+    c.save(); c.translate(x, y); c.rotate(ang); c.scale(k, k * (r() < 0.5 ? 1 : -1)); c.drawImage(sheet, sx, sy, w, h, -w * 0.15, -h / 2, w, h); c.restore();
+  };
+  for (let i = 0; i < 26; i++) {
+    const t = 0.05 + 0.9 * (i / 26), y = S * t, reach = S * (0.14 + 0.2 * Math.sin(Math.PI * Math.min(1, 0.2 + 0.85 * t)));
+    for (const side of [-1, 1]) {
+      const a = side > 0 ? -0.9 - 0.4 * r() : Math.PI + 0.9 + 0.4 * r(), ex = S * 0.5 + Math.cos(a) * reach, ey = y + Math.sin(a) * reach;
+      stem(S * 0.5, y, ex, ey, 2.2);
+      for (let k = 0; k < 3; k++) { const u = (k + 1) / 3; leaf(S * 0.5 + (ex - S * 0.5) * u, y + (ey - y) * u, a + (r() - 0.5) * 1.1, S * (0.10 + 0.07 * r())); }
+    }
+  }
+  leaf(S * 0.5, S * 0.04, -Math.PI / 2, S * 0.16);
+}
+
 /** Lariço: tufos de agulhas macias saindo de gemas ao longo do ramo (verde claro e fresco). */
 function paintLarch(c, S, r) {
   c.lineCap = 'round';
@@ -133,7 +156,7 @@ function paintFern(c, S, r) {
 }
 
 /** Gera as camadas e a cadeia de mips: [camada][mip] de ImageBitmap. Só no navegador (OffscreenCanvas). */
-export async function makeFoliage(twigsBytes = null, fernBytes = null) {
+export async function makeFoliage(twigsBytes = null, fernBytes = null, leavesBytes = null) {
   const S = FOLIAGE_SIZE, painters = [paintSpruce, paintLarch, paintShrub, paintFern], out = [];
   let sheet = null;
   if (twigsBytes) sheet = twigSheet(await createImageBitmap(new Blob([twigsBytes], { type: 'image/jpeg' })), [0.95, 1.0, 0.82]);
@@ -141,7 +164,16 @@ export async function makeFoliage(twigsBytes = null, fernBytes = null) {
     const fb = await createImageBitmap(new Blob([fernBytes], { type: 'image/png' }));
     painters[3] = (c, S2) => { c.drawImage(fb, 0, 0, S2, S2); };
   }
-  if (sheet) painters[0] = (c, S2, r) => paintSpruceReal(c, S2, r, sheet);
+  if (leavesBytes) {
+    const lsheet = twigSheet(await createImageBitmap(new Blob([leavesBytes], { type: 'image/jpeg' })), [0.5, 0.66, 0.4]);
+    painters[2] = (c, S2, r) => paintShrubReal(c, S2, r, lsheet);
+  }
+  if (sheet) {
+    painters[0] = (c, S2, r) => paintSpruceReal(c, S2, r, sheet);
+    const bmp = await createImageBitmap(new Blob([twigsBytes], { type: 'image/jpeg' }));   // lariço: os mesmos ramilhetes, em verde-amarelado claro e fresco
+    const lar = twigSheet(bmp, [1.0, 1.12, 0.5]);
+    painters[1] = (c, S2, r) => paintSpruceReal(c, S2, r, lar);
+  }
   for (let l = 0; l < FOLIAGE_LAYERS; l++) {
     const cv = new OffscreenCanvas(S, S), c = cv.getContext('2d');
     painters[l](c, S, rng(1234 + l * 77));

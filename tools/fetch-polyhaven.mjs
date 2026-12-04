@@ -9,6 +9,8 @@ for (const id of ids) {
   const files = await (await fetch(`https://api.polyhaven.com/files/${id}`)).json();
   const g = files.gltf['1k'].gltf, out = join('data/ph', id);
   const list = [[g.url, `${id}.gltf`], ...Object.entries(g.include).map(([rel, v]) => [v.url, rel, v.size])];
+  const alpha = files.blend?.['1k']?.blend?.include?.[`textures/${id}_alpha_1k.png`];   // o glTF perde o alfa: baixa o mapa à parte
+  if (alpha) list.push([alpha.url, `${id}_alpha_1k.png`, alpha.size]);
   for (const [url, rel, size] of list) {
     if (size && size > limitMB * 1e6) { console.log('pulando (grande):', rel, (size / 1e6).toFixed(0), 'MB'); continue; }
     const dst = join(out, rel); if (existsSync(dst)) continue;

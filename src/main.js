@@ -9,6 +9,7 @@ import fern0Bin from '../assets/models/fern0.bin';
 import fern1Bin from '../assets/models/fern1.bin';
 import fern2Bin from '../assets/models/fern2.bin';
 import fern3Bin from '../assets/models/fern3.bin';
+import leavesJpg from '../assets/tex/leaves.jpg';
 import fernPng from '../assets/tex/fern.png';
 import boulderBin from '../assets/models/boulder.bin';
 import deadlogBin from '../assets/models/deadlog.bin';
@@ -295,7 +296,7 @@ async function boot() {
     setStatus('Lendo a fotografia aérea…', 0.03);
     const alb = await loadAlbedo(albedoJpg);
     terrain = await generateTerrain({ heightsZ, rgb: alb.rgb }, (p) => setStatus('Esculpindo as montanhas…', 0.1 + p * 0.7), () => new Promise((r) => setTimeout(r, 0)));
-    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg); terrain.detailN = await loadDetail(normalJpg); terrain.foliage = await makeFoliage(twigsJpg, fernPng);
+    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg); terrain.detailN = await loadDetail(normalJpg); terrain.foliage = await makeFoliage(twigsJpg, fernPng, leavesJpg);
     setStatus('Preparando a GPU…', 0.85);
     setStatus('Plantando a floresta…', 0.82);
     await new Promise((r) => setTimeout(r, 0));

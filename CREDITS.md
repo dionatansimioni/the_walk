@@ -9,3 +9,4 @@ Fonte: https://www.swisstopo.admin.ch (termos de uso dos dados abertos: https://
 - **Ramos de abeto fotográficos** — Poly Haven, fir_sapling_medium (textura de ramilhetes), CC0 1.0.
 - **Samambaia** — Poly Haven, fern_02 (malha reduzida e textura), CC0 1.0.
 - **Rochedo e tronco caído** — Poly Haven, boulder_01 e dead_tree_trunk (geometria reduzida), CC0 1.0.
+- **Folhas de arbusto** — Poly Haven, periwinkle_plant (recorte de textura), CC0 1.0.
