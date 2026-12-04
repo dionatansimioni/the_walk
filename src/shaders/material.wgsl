@@ -58,7 +58,7 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   // ---- Margem do lago ----
   let dh = h - G.world.w;
   let shore = 1.0 - smoothstep(0.0, 2.2, dh);
-  let pebble = mix(vec3f(0.10, 0.095, 0.085), vec3f(0.30, 0.28, 0.25), n3);
+  let pebble = mix(vec3f(0.07, 0.065, 0.06), vec3f(0.19, 0.175, 0.155), n3);
   alb = mix(alb, pebble, shore * 0.9);
 
   var gm: GroundMat;

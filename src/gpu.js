@@ -10,6 +10,7 @@ import SKY from './shaders/sky.wgsl';
 import POST from './shaders/post.wgsl';
 import GRASS from './shaders/grass.wgsl';
 import MODEL from './shaders/model.wgsl';
+import WATER from './shaders/water.wgsl';
 import { VERT_FLOATS } from './mesh.js';
 import BAKE from './shaders/bake.wgsl';
 import { WORLD, N, CELL, WATER_LEVEL } from './terrain.js';
@@ -253,6 +254,19 @@ export class Renderer {
     this.sets = [];
     for (const def of this.opts.models || []) this.sets.push(new ModelSet(this, def));
 
+    // ---- Água ----
+    const waterMod = await this.module('water', RENDER_PRELUDE + MATERIAL + WATER);
+    this.waterPipe = d.createRenderPipeline({
+      label: 'water', layout: plRender,
+      vertex: { module: waterMod, entryPoint: 'vs' },
+      fragment: { module: waterMod, entryPoint: 'fs', targets: [{ format: COLOR_FMT, blend: {
+        color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+        alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } } }] },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: DEPTH_FMT, depthWriteEnabled: false, depthCompare: 'greater' },
+      multisample: { count: this.msaa },
+    });
+
     // ---- Pós-processamento ----
     const postMod = await this.module('post', STRUCTS + POST);
     this.bglPost = d.createBindGroupLayout({ entries: [
@@ -412,6 +426,7 @@ export class Renderer {
     for (const m of this.sets) m.draw(rp);
     rp.setPipeline(this.grassPipe); rp.setBindGroup(1, this.bgGrassR);
     rp.drawIndirect(this.grassArgs, 0);
+    rp.setPipeline(this.waterPipe); rp.draw(6);
     rp.setPipeline(this.skyPipe);
     rp.draw(3);
     rp.end();
