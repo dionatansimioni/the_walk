@@ -47,3 +47,25 @@ fn sunShadow(wp: vec3f, n: vec3f) -> f32 {
   r = mix(s1, s0, w0);
   return r;
 }
+
+/** Feixes de luz (dispersão volumétrica): marcha 10 passos do olho até o ponto contando quanto do caminho está ao sol (cascata próxima). */
+fn shafts(wp: vec3f) -> vec3f {
+  if (G.shadowInfo.z < 0.5) { return vec3f(0.0); }
+  let v = wp - G.cam.xyz;
+  let dist = max(length(v), 1e-3);
+  let dir = v / dist;
+  let L = min(dist, 44.0);
+  let jit = hash21(wp.xz * 17.3 + wp.y * 3.1);
+  var lit = 0.0;
+  for (var i = 0; i < 10; i++) {
+    let p = G.cam.xyz + dir * (L * (f32(i) + jit) / 10.0);
+    let c = G.shadowVP0 * vec4f(p, 1.0);
+    if (max(abs(c.x), abs(c.y)) > 0.97 || c.z <= 0.0 || c.z >= 1.0) { lit += 1.0; continue; }
+    lit += textureSampleCompareLevel(shadowTex0, shadowSamp, vec2f(c.x * 0.5 + 0.5, 0.5 - c.y * 0.5), c.z - 0.0006);
+  }
+  let mu = max(dot(dir, G.sun.xyz), 0.0);
+  let phase = 0.35 + 1.6 * pow(mu, 3.0);
+  return G.sunCol.rgb * (lit / 10.0) * L * 0.0016 * phase * (1.0 - G.sunCol.w * 0.6);
+}
+
+fn applyFogV(col: vec3f, wp: vec3f) -> vec3f { return applyFog(col, wp) + shafts(wp); }

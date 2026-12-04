@@ -80,6 +80,20 @@ vec3 applyFog(vec3 col, vec3 wp){
   return col*T+fog*(vec3(1.0)-T);
 }
 
+vec3 shafts(vec3 wp){
+  if(G.shadowInfo.z<0.5) return vec3(0.0);
+  vec3 v=wp-G.cam.xyz; float dist=max(length(v),1e-3); vec3 dir=v/dist; float L=min(dist,44.0);
+  float jit=hash21(wp.xz*17.3+wp.y*3.1), lit=0.0;
+  for(int i=0;i<10;i++){
+    vec3 p=G.cam.xyz+dir*(L*(float(i)+jit)/10.0); vec4 c=G.shadowVP0*vec4(p,1.0);
+    if(max(abs(c.x),abs(c.y))>0.97||c.z<=0.0||c.z>=1.0){ lit+=1.0; continue; }
+    lit+=texture(uSh0,vec3(c.xy*0.5+0.5,c.z-0.0006));
+  }
+  float mu=max(dot(dir,G.sun.xyz),0.0), phase=0.35+1.6*pow(mu,3.0);
+  return G.sunCol.rgb*(lit/10.0)*L*0.0016*phase*(1.0-G.sunCol.w*0.6);
+}
+vec3 applyFogV(vec3 col, vec3 wp){ return applyFog(col,wp)+shafts(wp); }
+
 vec3 macroSample(vec2 p, float dist){
   vec2 uv=p/G.world.x+0.5;
   float lod=clamp(log2(max(dist*0.0012/(G.world.x/G.world.y),1.0)),0.0,4.0);
@@ -205,7 +219,7 @@ void main(){
   col+=m.snow*m.alb*G.ambient.rgb*0.5;
   vec3 V=normalize(G.cam.xyz-wp);
   col+=m.wet*skyBase(reflect(-V,n))*0.08*pow(1.0-max(dot(V,n),0.0),3.0);
-  oCol=vec4(applyFog(col,wp),1.0);
+  oCol=vec4(applyFogV(col,wp),1.0);
 }`;
 
 // ---------- Céu ----------
@@ -266,7 +280,7 @@ vec3 groundShade(vec3 p){
   float ndl=max(dot(n,G.sun.xyz),0.0);
   vec3 sky=mix(G.ground.rgb,G.ambient.rgb,clamp(n.y*0.5+0.5,0.0,1.0))*(0.3+0.7*a.w);
   vec3 col=m.alb*(G.sunCol.rgb*ndl*a.z+sky*1.7); col*=1.0-0.45*tf.z;
-  return applyFog(col,p);
+  return applyFogV(col,p);
 }
 vec3 waterNormal(vec2 p,float t,float wind){
   float w=0.25+0.75*wind;
@@ -299,7 +313,7 @@ void main(){
   vec3 absorb=exp(-depth*vec3(0.55,0.16,0.10));
   vec3 scatter=vec3(0.012,0.085,0.10)*(G.sunCol.rgb*0.22+G.ambient.rgb*0.9)*(1.0-exp(-depth*0.35));
   vec3 col=mix(bed*absorb+scatter,refl,fres);
-  col=applyFog(col,wp);
+  col=applyFogV(col,wp);
   float alpha=clamp(max(1.0-exp(-depth*1.3),fres*0.8),0.0,1.0)*smoothstep(0.0,0.06,depth);
   oCol=vec4(col,alpha);
 }`;
@@ -344,7 +358,7 @@ void main(){
   vec3 sky=mix(G.ground.rgb,G.ambient.rgb,clamp(n.y*0.5+0.5,0.0,1.0))*(0.30+0.70*a.w);
   float back=pow(max(dot(-V,sunD),0.0),4.0)*a.z*sh;
   vec3 col=base*(direct+sky*2.5)+base*G.sunCol.rgb*back*0.35;
-  oCol=vec4(applyFog(col,vWp),alpha);
+  oCol=vec4(applyFogV(col,vWp),alpha);
 }`;
 
 // ---------- Grama e flores ----------
@@ -424,7 +438,7 @@ void main(){
   vec3 trans=G.sunCol.rgb*base*back*0.9;
   vec3 sky=mix(G.ground.rgb,G.ambient.rgb,0.65)*(0.35+0.65*a.w)*vec3(1.08,1.06,0.78);
   vec3 col=base*(direct+sky*2.5)+trans;
-  oCol=vec4(applyFog(col,vWp),1.0);
+  oCol=vec4(applyFogV(col,vWp),1.0);
 }`;
 
 // ---------- Pós-processamento ----------

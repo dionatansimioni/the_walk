@@ -72,6 +72,6 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let V = normalize(G.cam.xyz - wp);
   col += m.wet * skyBase(reflect(-V, n)) * 0.08 * pow(1.0 - max(dot(V, n), 0.0), 3.0);
 
-  col = applyFog(col, wp);
+  col = applyFogV(col, wp);
   return vec4f(col, 1.0);
 }

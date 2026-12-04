@@ -28,7 +28,7 @@ fn groundShade(p: vec3f) -> vec3f {
   var col = m.alb * (G.sunCol.rgb * ndl * a.z + sky * 1.7);
   // Árvores: escurece onde há floresta (o reflexo não tem as árvores reais).
   col *= 1.0 - 0.45 * tf.z;
-  return applyFog(col, p);
+  return applyFogV(col, p);
 }
 
 fn waterNormal(p: vec2f, t: f32, wind: f32) -> vec3f {
@@ -92,7 +92,7 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let scatter = vec3f(0.012, 0.085, 0.10) * (G.sunCol.rgb * 0.22 + G.ambient.rgb * 0.9) * (1.0 - exp(-depth * 0.35));
   var col = bed * absorb + scatter;
   col = mix(col, refl, fres);
-  col = applyFog(col, wp);
+  col = applyFogV(col, wp);
   // Transparência: rasa na borda, opaca no fundo; o reflexo (Fresnel) também a torna visível.
   let alpha = clamp(max(1.0 - exp(-depth * 1.3), fres * 0.8), 0.0, 1.0) * smoothstep(0.0, 0.06, depth);
   return vec4f(col, alpha);
