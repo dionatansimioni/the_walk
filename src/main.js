@@ -5,6 +5,8 @@ import albedoJpg from '../assets/world/albedo.jpg';
 import detailJpg from '../assets/tex/detail.jpg';
 import normalJpg from '../assets/tex/normal.jpg';
 import { loadAlbedo, loadDetail } from './world.js';
+import { INST_FLOATS } from './props.js';
+import { logMesh, stumpMesh, mossRockMesh, mossPatchMesh } from './forestfloor.js';
 import { makeFoliage } from './foliagetex.js';
 import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
@@ -138,6 +140,15 @@ function applyPose() {
     walker.x = t.x[i]; walker.z = t.z[i];
     walker.yaw = Math.atan2(-(t.x[i + 10] - t.x[i]), -(t.z[i + 10] - t.z[i])) + dyaw * Math.PI / 180;
     walker.pitch = pit * Math.PI / 180; walker.groundY = heightAt(terrain.data, walker.x, walker.z);
+    return;
+  }
+  const g = params.get('goto');   // ?goto=logs|stumps|moss|boulders0[,n]: aproxima-se da n-ésima instância (depuração)
+  if (g && window.__forest) {
+    const [nm, nth = 0] = g.split(','), l = nm.startsWith('boulders') ? window.__forest.boulders[+nm.slice(8)] : window.__forest[nm];
+    const a = l.a, t0 = terrain.trail, idx = Array.from({ length: l.n }, (_, i) => i);
+    idx.sort((p, q) => Math.hypot(a[p * 8] - t0.x[0], a[p * 8 + 2] - t0.z[0]) - Math.hypot(a[q * 8] - t0.x[0], a[q * 8 + 2] - t0.z[0]));   // da mais próxima do início
+    const o = idx[Math.min(l.n - 1, +nth)] * INST_FLOATS;
+    walker.x = a[o] - 5; walker.z = a[o + 2] + 1; walker.yaw = -Math.PI / 2; walker.pitch = -0.28; walker.groundY = heightAt(terrain.data, walker.x, walker.z);
     return;
   }
   const p = params.get('pose');
@@ -281,6 +292,7 @@ async function boot() {
     const lm = placeLandmarks(terrain.data, terrain.trail);
     const forest = placeForest(terrain.data, lm.exclusions, terrain.rgb);
     const rocks = placeRocks(terrain.data, lm.exclusions);
+    window.__forest = forest;   // inspeção em ferramentas/depuração
     const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
     herd = new Herd(terrain.data, bellSpots, 5);
     birds = new Birds(terrain.data, 6);
@@ -295,6 +307,11 @@ async function boot() {
       { name: 'ferns', lods: [fernMesh(0, 1), fernMesh(1, 1)], instances: forest.ferns.data(), dist: [35, 120, 200], radius: 1.4 },
       ...[0, 1, 2, 3].map((k) => ({ name: 'flowers' + k, lods: [flowerMesh(0, k, 1), flowerMesh(1, k, 1)], instances: forest.flowers[k].data(), dist: [30, 90, 140], radius: 0.6 })),
       { name: 'shrubs', lods: [shrubMesh(0, 1), shrubMesh(1, 1)], instances: forest.shrubs.data(), dist: [70, 300, 380], radius: 1.6 },
+      { name: 'logs', lods: [logMesh(0, 1), logMesh(1, 2)], instances: forest.logs.data(), dist: [120, 260, 260], radius: 4 },
+      { name: 'stumps', lods: [stumpMesh(0, 1), stumpMesh(1, 2)], instances: forest.stumps.data(), dist: [100, 220, 220], radius: 1 },
+      { name: 'boulders0', lods: [mossRockMesh(0, 1), mossRockMesh(1, 1)], instances: forest.boulders[0].data(), dist: [140, 320, 320], radius: 2.5 },
+      { name: 'boulders1', lods: [mossRockMesh(0, 2), mossRockMesh(1, 2)], instances: forest.boulders[1].data(), dist: [140, 320, 320], radius: 2.5 },
+      { name: 'moss', lods: [mossPatchMesh(0, 1), mossPatchMesh(1, 1)], instances: forest.moss.data(), dist: [45, 110, 110], radius: 1 },
       { name: 'rocks', lods: [M.rockMesh(0, 3), M.rockMesh(1, 4)], instances: rocks.data(), dist: [260, 9000, 9000], radius: 1.6 },
       { name: 'chalets', lods: [M.chaletMesh()], instances: lm.chalets.data(), dist: [9e9, 9e9, 9e9], radius: 9 },
       { name: 'signs', lods: [M.signpostMesh()], instances: lm.signs.data(), dist: [9e9, 9e9, 9e9], radius: 3 },

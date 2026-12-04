@@ -68,7 +68,7 @@ class GLModelSet {
     }
     gl.bindVertexArray(null);
     if (dynamic) this.counts[0] = this.n;
-    this.cast = !!this.n && !/^(birds|butterflies|ferns|shrubs|flowers)/.test(name);
+    this.cast = !!this.n && !/^(birds|butterflies|ferns|shrubs|flowers|moss)/.test(name);
   }
   update(arr) {
     if (!this.n) return;

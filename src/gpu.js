@@ -61,7 +61,7 @@ class ModelSet {
     this.bgDraw = [0, 1, 2].map((i) => d.createBindGroup({ layout: r.bglModelR, entries: [
       { binding: 0, resource: { buffer: this.inst } }, { binding: 1, resource: { buffer: this.vis[i] } }] }));
     // Sombras: lista de visíveis própria por cascata (culling contra a caixa da luz).
-    this.cast = !!this.n && !/^(birds|butterflies|ferns|shrubs|flowers)/.test(name);
+    this.cast = !!this.n && !/^(birds|butterflies|ferns|shrubs|flowers|moss)/.test(name);
     if (this.cast && !dynamic) {
       this.sh = CASCADES.map(() => {
         const vis = [0, 1, 2].map((i) => d.createBuffer({ label: `${name}-svis${i}`, size: Math.max(16, (i < this.lods ? this.n : 1) * 4), usage: U.STORAGE | U.COPY_DST }));

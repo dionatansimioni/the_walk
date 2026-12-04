@@ -114,12 +114,21 @@ const inExcl = (ex, x, z) => { for (const e of ex) { const dx = x - e[0], dz = z
 export function placeForest(data, exclusions, rgb = null) {
   const spruce = new InstList(70000), larch = new InstList(70000), arolla = new InstList(40000), shrubs = new InstList(120000), ferns = new InstList(90000);
   const flowers = [0, 1, 2, 3].map(() => new InstList(45000));
+  const logs = new InstList(16000), stumps = new InstList(16000), boulders = [0, 1].map(() => new InstList(14000)), moss = new InstList(60000);
   const r = rng(2024), CELLM = 5.2, nC = Math.floor(WORLD / CELLM);
   const stand = (x, z) => { let h = Math.imul(Math.floor(x / 70), 73856093) ^ Math.imul(Math.floor(z / 70), 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   for (let j = 0; j < nC; j++) for (let i = 0; i < nC; i++) {
     const x = (i + r()) * CELLM - HALF, z = (j + r()) * CELLM - HALF;
     const f = forestAt(data, x, z), u = r(), v = r();
     const y = heightAt(data, x, z);
+    // Chão da mata (independente das árvores): troncos caídos, tocos, rochas musgosas e almofadas de musgo.
+    if (f > 0.25 && y > 1650 && y < 2450 && Math.abs(x) < HALF * 0.95 && Math.abs(z) < HALF * 0.95 && trailDistAt(data, x, z) > 4.5 && !inExcl(exclusions, x, z) && !nearLake(x, z, 4) && waterDepthAt(data, x, z) === 0) {
+      const ny = normalYAt(data, x, z), q = r(), ang = r() * 6.283, sc = 0.8 + 0.5 * r(), fx = x + (r() - 0.5) * CELLM, fz = z + (r() - 0.5) * CELLM, fy = heightAt(data, fx, fz);
+      if (ny > 0.8 && q < 0.012) logs.add(fx, fy - 0.05, fz, sc, ang, r(), 0, 1);
+      else if (ny > 0.75 && q < 0.03) stumps.add(fx, fy - 0.12, fz, sc, ang, r(), 0, 0.9 + 0.3 * r());
+      else if (ny > 0.6 && q < 0.05) boulders[q < 0.04 ? 0 : 1].add(fx, fy - 0.25 * sc, fz, 0.5 + 1.1 * r() * r() + 0.3 * sc, ang, r(), 0, 0.7 + 0.5 * r());
+      else if (q < 0.11) moss.add(fx, fy - 0.01, fz, 0.8 + 1.2 * r(), ang, r(), 0, 0.8 + 0.5 * r());
+    }
     if (f >= 0.02 && u <= Math.pow(f, 0.6) * 1.0) {
       if (Math.abs(x) > HALF * 0.96 || Math.abs(z) > HALF * 0.96 || inExcl(exclusions, x, z) || trailDistAt(data, x, z) < 7) { r(); r(); continue; }
       const alt = smoothstep(1750, 2300, y), st = stand(x, z);
@@ -145,7 +154,7 @@ export function placeForest(data, exclusions, rgb = null) {
       else if (pv > 0.93 && y < 2650) shrubs.add(x, y - 0.05, z, 0.7 + r() * 1.1, r() * 6.283, r(), 0.6, 0.8 + 0.4 * r());
     }
   }
-  return { spruce, larch, arolla, shrubs, ferns, flowers };
+  return { spruce, larch, arolla, shrubs, ferns, flowers, logs, stumps, boulders, moss };
 }
 
 /** Rochas e blocos: mais nas encostas altas; pequenas pedras dispersas nos prados. */

@@ -42,3 +42,21 @@ test('pinheiro: ≈17 m de altura e raio ≤ ~5 m', () => {
 test('malhas são determinísticas', () => {
   assert.deepEqual(Array.from(pineMesh(0, 5)), Array.from(pineMesh(0, 5)));
 });
+
+import { logMesh, stumpMesh, mossRockMesh, mossPatchMesh } from '../src/forestfloor.js';
+test('chão da floresta: malhas válidas, com musgo e dentro de limites razoáveis', () => {
+  const set = { log0: logMesh(0, 1), log1: logMesh(1, 2), stump: stumpMesh(0, 1), stump1: stumpMesh(1, 2), rock: mossRockMesh(0, 1), rock1: mossRockMesh(1, 2), moss: mossPatchMesh(0, 1) };
+  for (const [name, m] of Object.entries(set)) {
+    assert.ok(m.length > 0 && m.length % (VERT_FLOATS * 3) === 0, `${name}: ${m.length}`);
+    for (let i = 0; i < m.length; i += VERT_FLOATS) {
+      for (let k = 0; k < VERT_FLOATS; k++) assert.ok(Number.isFinite(m[i + k]), `${name} NaN`);
+      assert.ok(Math.abs(Math.hypot(m[i + 3], m[i + 4], m[i + 5]) - 1) < 1e-3, `${name} normal`);
+    }
+  }
+  let mx = 0, my = 0;
+  for (let i = 0; i < set.log0.length; i += VERT_FLOATS) { mx = Math.max(mx, set.log0[i]); my = Math.max(my, set.log0[i + 1]); }
+  assert.ok(mx > 4 && mx < 7 && my < 1.6, `tronco deitado: comprimento ${mx}, altura ${my}`);
+  let greens = 0;
+  for (let i = 0; i < set.rock.length; i += VERT_FLOATS) if (set.rock[i + 7] > set.rock[i + 6] * 1.08) greens++;
+  assert.ok(greens > set.rock.length / VERT_FLOATS * 0.1, 'rocha com musgo');
+});
