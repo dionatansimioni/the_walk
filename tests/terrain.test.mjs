@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateTerrain, heightAt, trailAt, normalYAt, N, WORLD, HALF, WATER_LEVEL, START, TRAIL_CTRL } from '../src/terrain.js';
+
+const { data, trail } = await generateTerrain();
+
+test('mapa tem o tamanho certo e valores finitos', () => {
+  assert.equal(data.length, N * N * 2);
+  let bad = 0;
+  for (let i = 0; i < data.length; i += 997) if (!Number.isFinite(data[i])) bad++;
+  assert.equal(bad, 0);
+});
+
+test('geração é determinística', async () => {
+  const again = await generateTerrain();
+  for (let i = 0; i < data.length; i += 4099) assert.equal(data[i], again.data[i]);
+});
+
+test('altitudes realistas (cumes ≤ ~4500 m, vale ≥ lago)', () => {
+  let mn = 1e9, mx = -1e9;
+  for (let i = 0; i < N * N; i++) { const h = data[i * 2]; if (h < mn) mn = h; if (h > mx) mx = h; }
+  assert.ok(mx < 4600 && mx > 3500, `max ${mx}`);
+  assert.ok(mn > 1500, `min ${mn}`);
+});
+
+test('borda do mundo é uma muralha alta (nunca visível a partir do início)', () => {
+  for (const t of [-1, -0.5, 0, 0.5, 1]) {
+    for (const [x, z] of [[t * HALF * 0.97, HALF * 0.97], [t * HALF * 0.97, -HALF * 0.97], [HALF * 0.97, t * HALF * 0.97], [-HALF * 0.97, t * HALF * 0.97]]) {
+      assert.ok(heightAt(data, x, z) > 2600, `borda baixa em ${x},${z}: ${heightAt(data, x, z)}`);
+    }
+  }
+});
+
+test('início da trilha: seco, acima do lago e com máscara de trilha', () => {
+  assert.ok(heightAt(data, START.x, START.z) > WATER_LEVEL + 3);
+  assert.ok(trailAt(data, START.x, START.z) > 0.8);
+});
+
+test('trilha sobe de forma contínua e com inclinação caminhável (<30%)', () => {
+  assert.ok(trail.h[trail.len - 1] - trail.h[0] > 600);
+  let worst = 0;
+  for (let i = 10; i < trail.len; i += 10) {
+    const dist = Math.hypot(trail.x[i] - trail.x[i - 10], trail.z[i] - trail.z[i - 10]);
+    worst = Math.max(worst, Math.abs(trail.h[i] - trail.h[i - 10]) / Math.max(dist, 1));
+  }
+  for (let i = 0; i < trail.len; i++) assert.ok(trail.h[i] > 1698 + 5, `trilha na água em ${i}`);
+  assert.ok(worst < 0.30, `inclinação máx ${worst}`);
+});
+
+test('terreno sobre a trilha segue o perfil (sem degraus)', () => {
+  for (let k = 0; k < trail.len; k += 25) {
+    const h = heightAt(data, trail.x[k], trail.z[k]);
+    assert.ok(Math.abs(h - trail.h[k]) < 2.5, `k=${k} h=${h} trilha=${trail.h[k]}`);
+  }
+});
+
+test('pontos de controle estão dentro do mundo', () => {
+  for (const [x, z] of TRAIL_CTRL) assert.ok(Math.abs(x) < HALF && Math.abs(z) < HALF);
+});
+
+test('normalYAt em (0..1], e heightAt é contínuo', () => {
+  for (let i = 0; i < 200; i++) {
+    const x = (i * 37.3) % 2000 - 1000, z = (i * 71.9) % 2000 - 1000;
+    const n = normalYAt(data, x, z);
+    assert.ok(n > 0 && n <= 1);
+    assert.ok(Math.abs(heightAt(data, x, z) - heightAt(data, x + 0.01, z)) < 0.2);
+  }
+});

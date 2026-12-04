@@ -1,0 +1,6 @@
+# Configuração do GitLeaks: usa as regras padrão e só ignora artefatos gerados.
+[extend]
+useDefault = true
+
+[allowlist]
+paths = ['''dist/''', '''node_modules/''', '''shots/''']
