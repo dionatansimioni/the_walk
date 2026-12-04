@@ -190,6 +190,13 @@ export class Renderer {
     det.forEach((chain, l) => chain.forEach((bm, m) => d.queue.copyExternalImageToTexture({ source: bm }, { texture: this.detailTex, mipLevel: m, origin: [0, 0, l] }, [bm.width, bm.height])));
     this.detailSampler = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 });
 
+    // Folhagem (cartões com alfa gerados proceduralmente): array de camadas com mips.
+    const fol = this.opts.foliage;
+    this.foliageTex = d.createTexture({ label: 'folhagem', size: [fol[0][0].width, fol[0][0].height, fol.length], mipLevelCount: fol[0].length, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    fol.forEach((chain, l) => chain.forEach((bm, m) => d.queue.copyExternalImageToTexture({ source: bm }, { texture: this.foliageTex, mipLevel: m, origin: [0, 0, l] }, [bm.width, bm.height])));
+    this.foliageView = this.foliageTex.createView({ dimension: '2d-array' });
+    this.foliageSampler = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', maxAnisotropy: 8 });
+
     // Mapas de sombra do sol (profundidade) e globais próprios de cada cascata (matriz da luz + planos de culling).
     this.shadowTex = CASCADES.map((k) => d.createTexture({ label: 'sombra-sol', size: [k.size, k.size], format: DEPTH_FMT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }));
     this.shadowViews = this.shadowTex.map((t) => t.createView());
@@ -211,9 +218,16 @@ export class Renderer {
       { binding: 7, visibility: V | F | C, texture: { sampleType: 'depth' } },
       { binding: 8, visibility: V | F | C, texture: { sampleType: 'depth' } },
       { binding: 9, visibility: V | F | C, sampler: { type: 'comparison' } },
+      { binding: 10, visibility: V | F | C, texture: { sampleType: 'float', viewDimension: '2d-array' } },
+      { binding: 11, visibility: V | F | C, sampler: { type: 'filtering' } },
     ] });
-    this.bglShadowG = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: V | C, buffer: { type: 'uniform' } }] });
-    this.bgShadowG = this.globalsBufS.map((b) => d.createBindGroup({ layout: this.bglShadowG, entries: [{ binding: 0, resource: { buffer: b } }] }));
+    this.bglShadowG = d.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: V | F | C, buffer: { type: 'uniform' } },
+      { binding: 10, visibility: F, texture: { sampleType: 'float', viewDimension: '2d-array' } },
+      { binding: 11, visibility: F, sampler: { type: 'filtering' } },
+    ] });
+    this.bgShadowG = this.globalsBufS.map((b) => d.createBindGroup({ layout: this.bglShadowG, entries: [
+      { binding: 0, resource: { buffer: b } }, { binding: 10, resource: this.foliageView }, { binding: 11, resource: this.foliageSampler }] }));
     this.bglBake = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: C, buffer: { type: 'uniform' } },
       { binding: 1, visibility: C, buffer: { type: 'read-only-storage' } },
@@ -231,6 +245,8 @@ export class Renderer {
       { binding: 7, resource: this.shadowViews[0] },
       { binding: 8, resource: this.shadowViews[1] },
       { binding: 9, resource: this.shadowSampler },
+      { binding: 10, resource: this.foliageView },
+      { binding: 11, resource: this.foliageSampler },
     ] });
     this.bgBake = d.createBindGroup({ layout: this.bglBake, entries: [
       { binding: 0, resource: { buffer: this.globalsBuf } },
@@ -326,7 +342,8 @@ export class Renderer {
       label: 'sombra', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglShadowG, this.bglModelR] }),
       vertex: { module: modelMod, entryPoint: 'vs', buffers: [{ arrayStride: VERT_FLOATS * 4, attributes: [
         { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
-        { shaderLocation: 2, offset: 24, format: 'float32x3' }, { shaderLocation: 3, offset: 36, format: 'float32' }] }] },
+        { shaderLocation: 2, offset: 24, format: 'float32x3' }, { shaderLocation: 3, offset: 36, format: 'float32' }, { shaderLocation: 4, offset: 40, format: 'float32x2' }] }] },
+      fragment: { module: modelMod, entryPoint: 'fs_shadow', targets: [] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
       depthStencil: { format: DEPTH_FMT, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2.0 },
     });
@@ -334,11 +351,11 @@ export class Renderer {
       label: 'model', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglRender, this.bglModelR] }),
       vertex: { module: modelMod, entryPoint: 'vs', buffers: [{ arrayStride: VERT_FLOATS * 4, attributes: [
         { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
-        { shaderLocation: 2, offset: 24, format: 'float32x3' }, { shaderLocation: 3, offset: 36, format: 'float32' }] }] },
+        { shaderLocation: 2, offset: 24, format: 'float32x3' }, { shaderLocation: 3, offset: 36, format: 'float32' }, { shaderLocation: 4, offset: 40, format: 'float32x2' }] }] },
       fragment: { module: modelMod, entryPoint: 'fs', targets: [{ format: COLOR_FMT }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
       depthStencil: { format: DEPTH_FMT, depthWriteEnabled: true, depthCompare: 'greater' },
-      multisample: { count: this.msaa },
+      multisample: { count: this.msaa, alphaToCoverageEnabled: true },
     });
     this.sets = []; this.setByName = {};
     for (const def of this.opts.models || []) { const m = new ModelSet(this, def); this.sets.push(m); this.setByName[def.name] = m; }

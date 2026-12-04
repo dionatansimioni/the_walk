@@ -4,12 +4,12 @@
 
 import { rng } from './math.js';
 
-export const VERT_FLOATS = 10;
+export const VERT_FLOATS = 12;   // pos3, normal3, cor3, sway/classe1, uv2 (u = 2×camada de folhagem + u)
 
 export class MeshBuilder {
   constructor() { this.a = []; }
   get vertexCount() { return this.a.length / VERT_FLOATS; }
-  v(x, y, z, nx, ny, nz, c, w = 0) { this.a.push(x, y, z, nx, ny, nz, c[0], c[1], c[2], w); }
+  v(x, y, z, nx, ny, nz, c, w = 0, u = 0, t = 0) { this.a.push(x, y, z, nx, ny, nz, c[0], c[1], c[2], w, u, t); }
   /** Triângulo com normal de face (calculada). Cores por vértice opcionais. */
   tri(p0, p1, p2, c0, c1 = c0, c2 = c0, w0 = 0, w1 = w0, w2 = w0) {
     const ux = p1[0] - p0[0], uy = p1[1] - p0[1], uz = p1[2] - p0[2];

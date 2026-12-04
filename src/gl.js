@@ -38,7 +38,7 @@ function program(gl, label, vs, fs) {
   const bi = gl.getUniformBlockIndex(p, 'Globals');
   if (bi !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, bi, 0);
   gl.useProgram(p);
-  for (const [n, u] of [['uTerr', 0], ['uAux', 1], ['uLow', 2], ['uHdr', 3], ['uAlb', 4], ['uDet', 5], ['uSh0', 6], ['uSh1', 7]]) { const loc = gl.getUniformLocation(p, n); if (loc) gl.uniform1i(loc, u); }
+  for (const [n, u] of [['uTerr', 0], ['uAux', 1], ['uLow', 2], ['uHdr', 3], ['uAlb', 4], ['uDet', 5], ['uSh0', 6], ['uSh1', 7], ['uFol', 8]]) { const loc = gl.getUniformLocation(p, n); if (loc) gl.uniform1i(loc, u); }
   return p;
 }
 
@@ -58,6 +58,7 @@ class GLModelSet {
       gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, st, 12);
       gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, st, 24);
       gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, st, 36);
+      gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6, 2, gl.FLOAT, false, st, 40);
       const ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, ib);
       gl.bufferData(gl.ARRAY_BUFFER, Math.max(32, this.n * 32), gl.DYNAMIC_DRAW);
       gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, 0); gl.vertexAttribDivisor(4, 1);
@@ -144,6 +145,15 @@ export class GLRenderer {
     // Uniformes globais.
     this.ubo = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
     gl.bufferData(gl.UNIFORM_BUFFER, GLOBALS_FLOATS * 4, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
+
+    // Folhagem: cartões com alfa gerados proceduralmente (array de camadas com mips).
+    const fol = this.opts.foliage;
+    gl.activeTexture(gl.TEXTURE8); this.folTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.folTex);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, fol[0].length, gl.RGBA8, fol[0][0].width, fol[0][0].height, fol.length);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    fol.forEach((chain, l) => chain.forEach((bm, m) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, l, bm.width, bm.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, bm)));
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
     // Sombras do sol: depth com comparação por hardware (PCF bilinear) + UBO próprio por cascata.
     this.shTex = []; this.shFbo = []; this.shUbo = []; this.shG = []; this.cas = null;
@@ -357,7 +367,7 @@ export class GLRenderer {
       gl.useProgram(this.pTerrain);
       for (let l = 0; l < counts.length; l++) if (counts[l]) { const m = this.lodVao[l]; gl.bindVertexArray(m.vao); gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, counts[l]); }
     }
-    if (!this.off.has('trees')) { gl.useProgram(this.pModel); for (const m of this.sets) m.draw(); }
+    if (!this.off.has('trees')) { gl.useProgram(this.pModel); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const m of this.sets) m.draw(); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
     if (!this.off.has('grass') && this.grass.frontCount) {
       gl.useProgram(this.pGrass); gl.bindVertexArray(this.grassVao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 75, this.grass.frontCount);
     }

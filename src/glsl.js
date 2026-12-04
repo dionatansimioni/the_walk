@@ -8,7 +8,7 @@ layout(std140) uniform Globals {
   vec4 planes[6]; vec4 lake;
   mat4 shadowVP0; mat4 shadowVP1; vec4 shadowInfo;
 } G;
-uniform sampler2D uTerr; uniform sampler2D uAux; uniform sampler2D uLow; uniform sampler2D uAlb; uniform sampler2DArray uDet; uniform sampler2DShadow uSh0; uniform sampler2DShadow uSh1;
+uniform sampler2D uTerr; uniform sampler2D uAux; uniform sampler2D uLow; uniform sampler2D uAlb; uniform sampler2DArray uDet; uniform sampler2DShadow uSh0; uniform sampler2DShadow uSh1; uniform sampler2DArray uFol;
 `;
 
 export const FUNCS = `
@@ -291,9 +291,9 @@ void main(){
 
 // ---------- Modelos instanciados ----------
 export const MODEL_VS = HEAD + FUNCS + `
-layout(location=0) in vec3 lp; layout(location=1) in vec3 ln; layout(location=2) in vec3 lc; layout(location=3) in float sway;
+layout(location=0) in vec3 lp; layout(location=1) in vec3 ln; layout(location=2) in vec3 lc; layout(location=3) in float sway; layout(location=6) in vec2 luv;
 layout(location=4) in vec4 A; layout(location=5) in vec4 B;
-out vec3 vCol; out vec3 vWp; out vec3 vNrm; out float vTint; out float vCls;
+out vec3 vCol; out vec3 vWp; out vec3 vNrm; out float vTint; out float vCls; out vec2 vUv;
 void main(){
   float cls=floor(sway/10.0+0.05), sw=sway-10.0*cls;
   float s=A.w, yaw=B.x, c=cos(yaw), sn=sin(yaw);
@@ -306,18 +306,21 @@ void main(){
   p.x+=(sin(G.cam.w*1.3+ph)*0.6+gust*0.9*wnd+sin(G.cam.w*3.1+ph*2.0)*0.12)*w2*amp*0.12;
   p.z+=sin(G.cam.w*1.1+ph+1.7)*w2*amp*0.07;
   vec3 wpos=vec3(p.x*c+p.z*sn,p.y,-p.x*sn+p.z*c)+A.xyz;
-  vWp=wpos; vNrm=vec3(ln.x*c+ln.z*sn,ln.y,-ln.x*sn+ln.z*c); vCol=lc; vTint=B.y; vCls=cls;
+  vWp=wpos; vNrm=vec3(ln.x*c+ln.z*sn,ln.y,-ln.x*sn+ln.z*c); vCol=lc; vTint=B.y; vCls=cls; vUv=luv;
   gl_Position=G.viewProj*vec4(wpos,1.0);
 }`;
 export const MODEL_FS = HEAD + FUNCS + `
-in vec3 vCol; in vec3 vWp; in vec3 vNrm; in float vTint; in float vCls; out vec4 oCol;
+in vec3 vCol; in vec3 vWp; in vec3 vNrm; in float vTint; in float vCls; in vec2 vUv; out vec4 oCol;
 void main(){
   vec3 n=normalize(vNrm); vec3 V=normalize(G.cam.xyz-vWp);
   if(dot(n,V)<0.0) n=-n;
   vec4 a=auxFull(vWp.xz);
   float nz=vnoise(vWp.xz*1.9+vWp.y*1.3), nz2=vnoise(vWp.xz*7.3+vWp.y*5.1);
-  vec3 base=vCol*mix(vec3(0.80,0.92,0.78),vec3(1.25,1.1,0.8),vTint)*(0.55+0.9*nz*nz2+0.2*nz);
-  if(vCls>0.5){ float dd=distance(G.cam.xyz,vWp);
+  float fl=floor(vUv.x*0.5); vec4 ft=texture(uFol,vec3(vUv.x-2.0*fl,vUv.y,fl)); bool isFol=vCls>3.5;
+  float alpha=isFol?clamp((ft.a-0.5)/max(fwidth(ft.a),0.0001)+0.5,0.0,1.0):1.0;
+  vec3 tint3=mix(vec3(0.80,0.92,0.78),vec3(1.25,1.1,0.8),vTint);
+  vec3 base=isFol?pow(ft.rgb,vec3(2.2))*vCol*tint3*(0.75+0.5*nz):vCol*tint3*(0.55+0.9*nz*nz2+0.2*nz);
+  if(vCls>0.5&&vCls<3.5){ float dd=distance(G.cam.xyz,vWp);
     if(vCls<1.5) base*=detailTri(4,vWp,n,1.3,dd); else if(vCls<2.5) base*=detailTri(2,vWp,n,1.6,dd); else base*=detailTri(5,vWp,n,1.1,dd); }
   vec3 sunD=G.sun.xyz; float ndl=max(dot(n,sunD),0.0), wrap=max(dot(n,sunD)*0.5+0.5,0.0);
   float sh=sunShadow(vWp,n);
@@ -325,7 +328,7 @@ void main(){
   vec3 sky=mix(G.ground.rgb,G.ambient.rgb,clamp(n.y*0.5+0.5,0.0,1.0))*(0.30+0.70*a.w);
   float back=pow(max(dot(-V,sunD),0.0),4.0)*a.z*sh;
   vec3 col=base*(direct+sky*1.7)+base*G.sunCol.rgb*back*0.35;
-  oCol=vec4(applyFog(col,vWp),1.0);
+  oCol=vec4(applyFog(col,vWp),alpha);
 }`;
 
 // ---------- Grama e flores ----------
@@ -435,4 +438,10 @@ void main(){
   oCol=vec4(t+dn/255.0,1.0);
 }`;
 
-export const SHADOW_FS = `#version 300 es\nprecision highp float; void main(){}`;
+export const SHADOW_FS = HEAD + `
+in vec3 vCol; in vec3 vWp; in vec3 vNrm; in float vTint; in float vCls; in vec2 vUv; out vec4 oCol;
+void main(){
+  float fl=floor(vUv.x*0.5); float a=texture(uFol,vec3(vUv.x-2.0*fl,vUv.y,fl)).a;
+  if(vCls>3.5&&a<0.45) discard;
+  oCol=vec4(0.0);
+}`;

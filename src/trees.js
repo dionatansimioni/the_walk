@@ -33,68 +33,89 @@ function frond(b, rand, ox, oy, oz, az, len, elev, droop, width, cIn, cOut, S, s
   }
 }
 
-/** Conífera de copa cônica (abeto/lariço) feita de verticilos de galhos. */
+/**
+ * Cartão de ramo texturizado (folhagem com alfa). Espinha curva (cai com a gravidade); seção em V
+ * (centro mais baixo que as bordas) para dar volume. Texturas: ver foliagetex.js (v: 0 ponta, 1 base).
+ * `vertical`: cartão no plano vertical da espinha (visto de lado, quando o V está de perfil).
+ */
+function card(b, rand, ox, oy, oz, az, len, elev, droop, half, layer, tint, S, swayBase, vertical = false) {
+  const ce = Math.cos(elev), dx = Math.cos(az) * ce, dy = Math.sin(elev), dz = Math.sin(az) * ce;
+  const hl = Math.hypot(dx, dz) || 1, lx = -dz / hl, lz = dx / hl;           // lateral horizontal
+  const spine = (t) => [ox + dx * len * t, oy + dy * len * t - droop * len * t * t, oz + dz * len * t];
+  const cols = vertical ? [-1, 1] : [-1, 0, 1], U0 = 2 * layer;
+  const rows = [];
+  for (let i = 0; i <= S; i++) {
+    const t = i / S, p = spine(t), w = half * (1 - 0.18 * t) * (0.9 + 0.2 * rand()), dark = 0.4 + 0.6 * Math.pow(t, 0.6);
+    const c = [tint * 0.95 * dark, tint * dark, tint * 0.9 * dark], sw = 40 + Math.min(1, swayBase + 0.6 * t);
+    const rl = Math.hypot(p[0] - ox, p[2] - oz) || 1, rx = (p[0] - ox) / rl, rz = (p[2] - oz) / rl;
+    rows.push(cols.map((cc) => {
+      let q, n;
+      if (vertical) { q = [p[0], p[1] + cc * w * 0.7, p[2]]; n = [lx, 0.2, lz]; }
+      else { const lift = Math.abs(cc) * w * 0.28; q = [p[0] + lx * w * cc, p[1] + lift, p[2] + lz * w * cc]; n = [rx * 0.35 - lx * cc * 0.45, 0.85, rz * 0.35 - lz * cc * 0.45]; }
+      const nl = Math.hypot(...n); return { q, n: [n[0] / nl, n[1] / nl, n[2] / nl], u: U0 + (cc + 1) * 0.5, v: 1 - t, c, sw };
+    }));
+  }
+  const V = (o) => b.v(o.q[0], o.q[1], o.q[2], o.n[0], o.n[1], o.n[2], o.c, o.sw, o.u, o.v);
+  for (let i = 0; i < S; i++) for (let k = 0; k < cols.length - 1; k++) {
+    const a = rows[i][k], bb = rows[i][k + 1], c = rows[i + 1][k], d = rows[i + 1][k + 1];
+    V(a); V(bb); V(d); V(a); V(d); V(c);
+  }
+}
+
+/** Conífera (abeto, lariço, cembro): tronco com casca + verticilos de ramos em cartões texturizados. */
 function conifer(lod, seed, P) {
   const rand = rng(seed * 7919 + lod * 131 + P.salt), b = new MeshBuilder(), H = P.H;
-  cylinder(b, 0, 0, 0, P.trunk, 0.05, H * 0.97, lod === 0 ? 7 : 5, BARK, mul3(BARK, 0.7), 30, 30.8);
-  if (lod === 2) {
-    starCone(b, 0, H * 0.18, 0, P.rMax * 0.9, H * 0.55, 6, 0, mul3(P.cIn, 1.2), P.cOut, 0.2, 0.8, rand, 0.2);
-    starCone(b, 0, H * 0.55, 0, P.rMax * 0.55, H * 0.45, 5, 0, mul3(P.cIn, 1.2), P.cOut, 0.5, 1.0, rand, 0.2);
+  cylinder(b, 0, 0, 0, P.trunk, 0.05, H * 0.97, lod === 0 ? 8 : 5, BARK, mul3(BARK, 0.7), 30, 30.8);
+  if (lod === 2) {          // silhueta distante: dois cones escuros (a cor média da copa)
+    starCone(b, 0, H * 0.14, 0, P.rMax * 0.95, H * 0.6, 7, 0.15, mul3(P.cIn, 1.0), P.cOut, 0.2, 0.8, rand, 0.2);
+    starCone(b, 0, H * 0.5, 0, P.rMax * 0.6, H * 0.48, 6, 0.1, mul3(P.cIn, 1.1), P.cOut, 0.5, 1.0, rand, 0.2);
     return b.float32();
   }
-  const tiers = lod === 0 ? P.tiers : Math.ceil(P.tiers * 0.6), S = lod === 0 ? 4 : 2;
+  const tiers = lod === 0 ? P.tiers : Math.ceil(P.tiers * 0.85), S = lod === 0 ? 3 : 2;
   for (let k = 0; k < tiers; k++) {
-    const f = k / (tiers - 1), y = H * (P.y0 + f * P.span) + (rand() - 0.5) * 0.4;
-    const len = P.rMax * Math.pow(1 - f * 0.97, P.exp) * (0.85 + 0.3 * rand()) + 0.3;
-    const n = Math.max(3, Math.round((P.perWhorl + (rand() - 0.5) * 2) * (1 - 0.45 * f) * (lod === 0 ? 1 : 0.75)));
+    const f = k / (tiers - 1), y = H * (P.y0 + f * P.span) + (rand() - 0.5) * 0.5;
+    const len = P.rMax * Math.pow(1 - f * 0.97, P.exp) * (0.85 + 0.3 * rand()) + 0.35;
+    const n = Math.max(3, Math.round((P.perWhorl + (rand() - 0.5) * 2) * (1 - 0.4 * f) * (lod === 0 ? 1 : 0.85)));
     const az0 = rand() * 6.283;
     for (let j = 0; j < n; j++) {
-      const az = az0 + (j / n) * 6.283 + (rand() - 0.5) * 0.5;
-      const elev = P.e0 + f * P.e1 + (rand() - 0.5) * 0.25;
-      frond(b, rand, 0, y, 0, az, len, elev, P.droop * (0.7 + 0.6 * rand()), P.width * (1 - 0.3 * f), mul3(P.cIn, 0.7 + 0.5 * f), P.cOut, S, 0.2 + 0.6 * f);
+      const az = az0 + (j / n) * 6.283 + (rand() - 0.5) * 0.45, elev = P.e0 + f * P.e1 + (rand() - 0.5) * 0.25;
+      const tint = P.tint * (0.8 + 0.4 * rand()), dr = P.droop * (0.7 + 0.6 * rand());
+      card(b, rand, 0, y, 0, az, len, elev, dr, len * P.half, P.layer, tint, S, 0.2 + 0.6 * f);
+      card(b, rand, 0, y + 0.05, 0, az + (rand() - 0.5) * 0.2, len * 0.92, elev + 0.08, dr, len * P.half * 0.8, P.layer, tint * 0.95, S, 0.2 + 0.6 * f, true);
     }
   }
-  for (let j = 0; j < 5; j++) frond(b, rand, 0, H * 0.9, 0, (j / 5) * 6.283, H * 0.1, 1.15, 0.05, 0.22, P.cIn, P.cOut, 2, 0.9);   // ponta
+  for (let j = 0; j < 4; j++) card(b, rand, 0, H * 0.86, 0, (j / 4) * 6.283, H * 0.13, 1.3, 0.05, 0.55, P.layer, P.tint, 2, 0.9);   // ponta
   return b.float32();
 }
 
 export function spruceMesh(lod, seed = 1) {
-  return conifer(lod, seed, { salt: 1, H: 24, trunk: 0.34, tiers: 22, perWhorl: 9, y0: 0.14, span: 0.8, rMax: 3.4, exp: 0.95,
-    e0: -0.32, e1: 0.5, droop: 0.34, width: 0.3, cIn: [0.010, 0.026, 0.014], cOut: [0.03, 0.062, 0.03] });
+  return conifer(lod, seed, { salt: 1, H: 24, trunk: 0.34, tiers: 17, perWhorl: 7, y0: 0.13, span: 0.82, rMax: 3.5, exp: 0.9, half: 0.5, layer: 0,
+    e0: -0.38, e1: 0.5, droop: 0.38, tint: 0.95, cIn: [0.012, 0.03, 0.016], cOut: [0.04, 0.085, 0.04] });
 }
 export function larchMesh(lod, seed = 1) {
-  return conifer(lod, seed, { salt: 2, H: 21, trunk: 0.28, tiers: 20, perWhorl: 9, y0: 0.18, span: 0.76, rMax: 3.0, exp: 0.8,
-    e0: -0.08, e1: 0.4, droop: 0.2, width: 0.24, cIn: [0.022, 0.042, 0.014], cOut: [0.07, 0.10, 0.026] });
+  return conifer(lod, seed, { salt: 2, H: 21, trunk: 0.28, tiers: 14, perWhorl: 6, y0: 0.18, span: 0.78, rMax: 3.0, exp: 0.8, half: 0.5, layer: 1,
+    e0: -0.1, e1: 0.4, droop: 0.22, tint: 1.0, cIn: [0.03, 0.055, 0.016], cOut: [0.1, 0.14, 0.04] });
 }
-/** Pinheiro-cembro: copa larga e irregular, em tufos densos, com tronco grosso e torto. */
+/** Pinheiro-cembro: copa larga e irregular, ramos longos e curvos para cima nas pontas. */
 export function arollaMesh(lod, seed = 1) {
-  const rand = rng(seed * 4099 + lod * 17 + 3), b = new MeshBuilder(), H = 15;
-  cylinder(b, 0, 0, 0, 0.42, 0.12, H * 0.8, lod === 0 ? 7 : 5, BARK, mul3(BARK, 0.7), 30, 30.5);
-  const clumps = lod === 0 ? 13 : lod === 1 ? 8 : 4, sub = lod === 0 ? 1 : 0;
-  for (let i = 0; i < clumps; i++) {
-    const f = (i + rand()) / clumps, y = H * (0.3 + 0.62 * f), a = rand() * 6.283, d = (1 - f * 0.65) * (1.2 + 2.6 * rand());
-    const rx = 1.5 + 1.4 * rand() - f * 0.6;
-    blob(b, Math.cos(a) * d, y, Math.sin(a) * d, rx, rx * 0.62, rx * (0.8 + 0.3 * rand()), seed * 100 + i, mix3([0.012, 0.03, 0.02], [0.03, 0.062, 0.038], rand()), lod === 0 ? 2 : sub, 0.22, a, 0.3, 0, true);
-  }
-  blob(b, 0, H * 0.93, 0, 1.1, 1.3, 1.1, seed * 100 + 77, [0.03, 0.07, 0.04], sub, 0.3, 0, 0.15, 0, true);
-  return b.float32();
+  return conifer(lod, seed + 50, { salt: 3, H: 15, trunk: 0.4, tiers: 12, perWhorl: 6, y0: 0.22, span: 0.75, rMax: 3.1, exp: 0.55, half: 0.55, layer: 0,
+    e0: 0.0, e1: 0.5, droop: 0.12, tint: 0.85, cIn: [0.014, 0.034, 0.024], cOut: [0.04, 0.085, 0.055] });
 }
-/** Arbusto alpino (rododendro/zimbro-anão): moitas baixas e arredondadas. */
+/** Arbusto alpino (rododendro/zimbro-anão): cúpula de ramos folhosos. */
 export function shrubMesh(lod, seed = 1) {
-  const rand = rng(seed * 3571 + 5), b = new MeshBuilder(), n = lod === 0 ? 5 : 3;
+  const rand = rng(seed * 3571 + 5), b = new MeshBuilder(), n = lod === 0 ? 13 : 7;
   for (let i = 0; i < n; i++) {
-    const a = rand() * 6.283, d = i ? 0.5 + 0.5 * rand() : 0, r = 0.5 + 0.35 * rand();
-    blob(b, Math.cos(a) * d, r * 0.45, Math.sin(a) * d, r, r * 0.62, r, seed * 31 + i, mix3([0.03, 0.06, 0.022], [0.07, 0.11, 0.035], rand()), lod === 0 ? 1 : 0, 0.32, a, 0.2, 0, true);
+    const az = (i / n) * 6.283 + rand() * 0.6, len = 0.55 + 0.45 * rand();
+    card(b, rand, 0, 0.04, 0, az, len, 0.35 + 0.8 * rand(), 0.35, len * 0.45, 2, 0.85 + 0.3 * rand(), lod === 0 ? 3 : 2, 0.3);
   }
   return b.float32();
 }
-
-/** Samambaia: roseta de frondes arqueadas (sub-bosque úmido da mata). */
+/** Samambaia: roseta de frondes arqueadas. */
 export function fernMesh(lod, seed = 1) {
-  const rand = rng(seed * 2711 + 9), b = new MeshBuilder(), n = lod === 0 ? 11 : 7;
+  const rand = rng(seed * 2711 + 9), b = new MeshBuilder(), n = lod === 0 ? 9 : 6;
   for (let i = 0; i < n; i++) {
-    const az = (i / n) * 6.283 + rand() * 0.5, len = 0.7 + 0.5 * rand();
-    frond(b, rand, 0, 0.08, 0, az, len, 0.75 + 0.3 * rand(), 0.9 + 0.5 * rand(), 0.16 + 0.05 * rand(), [0.02, 0.05, 0.015], [0.07, 0.15, 0.04], lod === 0 ? 5 : 3, 0.2);
+    const az = (i / n) * 6.283 + rand() * 0.5, len = 0.8 + 0.5 * rand();
+    card(b, rand, 0, 0.05, 0, az, len, 0.7 + 0.35 * rand(), 0.95 + 0.4 * rand(), len * 0.3, 3, 0.9 + 0.2 * rand(), lod === 0 ? 4 : 2, 0.2);
   }
   return b.float32();
 }

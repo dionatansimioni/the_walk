@@ -17,10 +17,11 @@ test('malhas: múltiplo de 3 vértices, valores finitos, normais unitárias, cor
       for (let k = 0; k < VERT_FLOATS; k++) assert.ok(Number.isFinite(m[i + k]), `${name} NaN`);
       const nl = Math.hypot(m[i + 3], m[i + 4], m[i + 5]);
       assert.ok(Math.abs(nl - 1) < 1e-3, `${name} normal ${nl}`);
-      for (let k = 6; k < 9; k++) assert.ok(m[i + k] >= 0 && m[i + k] <= 1.01, `${name} cor`);
-      // O campo 'sway' = 10 × classe de material (0 nenhuma, 1 madeira, 2 pedra, 3 casca) + balanço 0..1.
+      // O campo 'sway' = 10 × classe de material (0 nenhuma, 1 madeira, 2 pedra, 3 casca, 4 folhagem) + balanço 0..1.
       const cls = Math.floor(m[i + 9] / 10 + 0.05), sw = m[i + 9] - 10 * cls;
-      assert.ok(cls >= 0 && cls <= 3 && sw >= -1e-6 && sw <= 1.0001, `${name} sway ${m[i + 9]}`);
+      for (let k = 6; k < 9; k++) assert.ok(m[i + k] >= 0 && m[i + k] <= (cls === 4 ? 1.5 : 1.01), `${name} cor`);   // folhagem: a cor é multiplicador de tinta (≈1)
+      if (cls === 4) assert.ok(m[i + 10] >= 0 && m[i + 11] >= 0 && m[i + 11] <= 1.0001, `${name} uv`);
+      assert.ok(cls >= 0 && cls <= 4 && sw >= -1e-6 && sw <= 1.0001, `${name} sway ${m[i + 9]}`);
     }
   }
 });

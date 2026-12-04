@@ -4,6 +4,7 @@ import heightsZ from '../assets/world/heights.z';
 import albedoJpg from '../assets/world/albedo.jpg';
 import detailJpg from '../assets/tex/detail.jpg';
 import { loadAlbedo, loadDetail } from './world.js';
+import { makeFoliage } from './foliagetex.js';
 import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
@@ -63,7 +64,7 @@ function showError(e) {
 /** Cria o renderizador conforme a preferência; em 'auto', cai para WebGL2 se o WebGPU faltar, falhar ou for por software. */
 async function createRenderer(models, world) {
   const data = world.data;
-  const base = { albedo: world.albedo, detail: world.detail, rgb: world.rgb, scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models, off: params.get('off') || '' };
+  const base = { albedo: world.albedo, detail: world.detail, foliage: world.foliage, rgb: world.rgb, scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models, off: params.get('off') || '' };
   let why = '';
   if (gfxPref !== 'gl') {
     try {
@@ -272,7 +273,7 @@ async function boot() {
     setStatus('Lendo a fotografia aérea…', 0.03);
     const alb = await loadAlbedo(albedoJpg);
     terrain = await generateTerrain({ heightsZ, rgb: alb.rgb }, (p) => setStatus('Esculpindo as montanhas…', 0.1 + p * 0.7), () => new Promise((r) => setTimeout(r, 0)));
-    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg);
+    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg); terrain.foliage = await makeFoliage();
     setStatus('Preparando a GPU…', 0.85);
     setStatus('Plantando a floresta…', 0.82);
     await new Promise((r) => setTimeout(r, 0));

@@ -38,10 +38,11 @@ struct VOut {
   @location(2) nrm: vec3f,
   @location(3) tint: f32,
   @location(4) cls: f32,
+  @location(5) uv: vec2f,
 }
 
 @vertex
-fn vs(@location(0) lp: vec3f, @location(1) ln: vec3f, @location(2) lc: vec3f, @location(3) sway: f32,
+fn vs(@location(0) lp: vec3f, @location(1) ln: vec3f, @location(2) lc: vec3f, @location(3) sway: f32, @location(4) luv: vec2f,
       @builtin(instance_index) ii: u32) -> VOut {
   let id = rvis[ii];
   // Classe do material codificada em sway: 10 = madeira, 20 = pedra, 30 = casca (o resto, 0..1, é o balanço).
@@ -71,7 +72,7 @@ fn vs(@location(0) lp: vec3f, @location(1) ln: vec3f, @location(2) lc: vec3f, @l
   var o: VOut;
   o.wp = wpos;
   o.nrm = vec3f(ln.x * c + ln.z * sn, ln.y, -ln.x * sn + ln.z * c);
-  o.col = lc; o.tint = B.y; o.cls = cls;
+  o.col = lc; o.tint = B.y; o.cls = cls; o.uv = luv;
   o.pos = G.viewProj * vec4f(wpos, 1.0);
   return o;
 }
@@ -84,8 +85,15 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let a = auxFull(i.wp.xz);
   let nz = vnoise(i.wp.xz * 1.9 + i.wp.y * 1.3);
   let nz2 = vnoise(i.wp.xz * 7.3 + i.wp.y * 5.1);
-  var base = i.col * mix(vec3f(0.80, 0.92, 0.78), vec3f(1.25, 1.1, 0.8), i.tint) * (0.55 + 0.9 * nz * nz2 + 0.2 * nz);
-  if (i.cls > 0.5) {                                    // textura fotográfica em espaço do mundo (triplanar)
+  // Folhagem (classe 4): cartão com alfa; a cor da textura é pintada, o vértice só a tinge.
+  let fl = floor(i.uv.x * 0.5);
+  let ft = textureSample(folTex, folSamp, vec2f(i.uv.x - 2.0 * fl, i.uv.y), i32(fl));
+  let isFol = i.cls > 3.5;
+  let alpha = select(1.0, clamp((ft.a - 0.5) / max(fwidth(ft.a), 0.0001) + 0.5, 0.0, 1.0), isFol);
+  let tint3 = mix(vec3f(0.80, 0.92, 0.78), vec3f(1.25, 1.1, 0.8), i.tint);
+  let shade = 0.55 + 0.9 * nz * nz2 + 0.2 * nz;
+  var base = select(i.col * tint3 * shade, pow(ft.rgb, vec3f(2.2)) * i.col * tint3 * (0.75 + 0.5 * nz), isFol);
+  if (i.cls > 0.5 && i.cls < 3.5) {                                    // textura fotográfica em espaço do mundo (triplanar)
     let dd = distance(G.cam.xyz, i.wp);
     if (i.cls < 1.5) { base *= detailTri(4, i.wp, n, 1.3, dd); }
     else if (i.cls < 2.5) { base *= detailTri(2, i.wp, n, 1.6, dd); }
@@ -100,5 +108,13 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let back = pow(max(dot(-V, sunD), 0.0), 4.0) * a.z * sh;
   var col = base * (direct + sky * 1.7) + base * G.sunCol.rgb * back * 0.35;
   col = applyFog(col, i.wp);
-  return vec4f(col, 1.0);
+  return vec4f(col, alpha);
+}
+
+// Sombra de folhagem recortada: descarta onde o cartão é transparente.
+@fragment
+fn fs_shadow(i: VOut) {
+  let fl = floor(i.uv.x * 0.5);
+  let ft = textureSample(folTex, folSamp, vec2f(i.uv.x - 2.0 * fl, i.uv.y), i32(fl));
+  if (i.cls > 3.5 && ft.a < 0.45) { discard; }
 }

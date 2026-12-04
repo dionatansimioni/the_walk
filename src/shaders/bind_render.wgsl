@@ -8,3 +8,5 @@
 @group(0) @binding(7) var shadowTex0: texture_depth_2d;       // sombra do sol, cascata próxima
 @group(0) @binding(8) var shadowTex1: texture_depth_2d;       // cascata distante
 @group(0) @binding(9) var shadowSamp: sampler_comparison;
+@group(0) @binding(10) var folTex: texture_2d_array<f32>;           // cartões de folhagem (alfa): abeto, lariço, arbusto, samambaia
+@group(0) @binding(11) var folSamp: sampler;
