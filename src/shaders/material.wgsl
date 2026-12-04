@@ -25,8 +25,8 @@ fn detail(layer: i32, p: vec2f, tile: f32, dist: f32) -> vec3f {
   let lod = clamp(log2(max(dist * 1.25 / tile, 1.0)), 0.0, 10.0);
   let c = pow(textureSampleLevel(detTex, detSamp, p / tile, layer, lod).rgb, vec3f(2.2));
   let r = c / DMEAN[layer];
-  let lr = dot(r, vec3f(0.2126, 0.7152, 0.0722));
-  return clamp(mix(vec3f(lr), r, 0.3), vec3f(0.2), vec3f(3.0));   // sobretudo luminância: evita matizes falsos
+  let lr = pow(dot(r, vec3f(0.2126, 0.7152, 0.0722)), 0.78);   // comprime o contraste: sem pontos brancos estourados
+  return clamp(mix(vec3f(lr), r, 0.3), vec3f(0.2), vec3f(2.4));   // sobretudo luminância: evita matizes falsos
 }
 fn detailTri(layer: i32, wp: vec3f, n: vec3f, tile: f32, dist: f32) -> vec3f {
   var w = pow(abs(n), vec3f(4.0)); w = w / (w.x + w.y + w.z);
@@ -83,7 +83,9 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   let mx = max(ms.r, max(ms.g, ms.b)); let mn = min(ms.r, min(ms.g, ms.b));
   let photoSnow = smoothstep(0.66, 0.82, mn) * (1.0 - smoothstep(0.07, 0.18, mx - mn));
   // A foto já contém a iluminação do dia em que foi tirada: reduz para albedo (neve fica mais clara).
-  let mcn = mcn0 * mix(0.46, 0.95, photoSnow);
+  let mcn1 = mcn0 * mix(0.46, 0.95, photoSnow);
+  let ml2 = dot(mcn1, vec3f(0.2126, 0.7152, 0.0722));   // a foto aérea é pálida e dessaturada: realça o matiz e escurece um pouco (exceto neve)
+  let mcn = max(mix(vec3f(ml2), mcn1, mix(1.55, 1.0, photoSnow)), vec3f(0.0)) * mix(0.86, 1.0, photoSnow);
   var alb = mix(mix(grassC, rockC, rock), mcn * (0.78 + 0.44 * n3), 0.9);
 
   // ---- Neve e gelo ----

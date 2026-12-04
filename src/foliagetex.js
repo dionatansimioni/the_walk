@@ -2,8 +2,12 @@
 // Camadas: 0 abeto (ramo com agulhas), 1 lariço (tufos macios), 2 arbusto (folhas ovais), 3 samambaia.
 import { rng } from './math.js';
 
-export const FOLIAGE_SIZE = 1024, FOLIAGE_LAYERS = 4;
-export const FOL = { SPRUCE: 0, LARCH: 1, SHRUB: 2, FERN: 3 };
+export const FOLIAGE_SIZE = 1024, FOLIAGE_LAYERS = 5;
+export const FOL = { SPRUCE: 0, LARCH: 1, SHRUB: 2, FERN: 3, GRASS: 4 };
+/** Camada 4: faixa superior = tufos fotográficos (v 0..0.258); abaixo, lâminas reais (assets/tex/grass_blades.jpg, y 264..1024). Retângulos (x, y, w, h) dos tufos em pixels. */
+export const CLUMPS = [[205, 10, 300, 150], [605, 15, 230, 115], [30, 135, 125, 125], [250, 145, 270, 115], [590, 125, 220, 135]];
+/** Retângulos UV (u0, v0, u1, v1) de trechos limpos de lâmina para texturizar as folhas da grama. */
+export const BLADE_UV = [[0.363, 0.452, 0.402, 0.808], [0.912, 0.484, 0.942, 0.928]];
 
 const hsl = (h, s, l, a = 1) => `hsla(${h},${s}%,${l}%,${a})`;
 
@@ -156,7 +160,7 @@ function paintFern(c, S, r) {
 }
 
 /** Gera as camadas e a cadeia de mips: [camada][mip] de ImageBitmap. Só no navegador (OffscreenCanvas). */
-export async function makeFoliage(twigsBytes = null, fernBytes = null, leavesBytes = null) {
+export async function makeFoliage(twigsBytes = null, fernBytes = null, leavesBytes = null, grassBytes = null) {
   const S = FOLIAGE_SIZE, painters = [paintSpruce, paintLarch, paintShrub, paintFern], out = [];
   let sheet = null;
   if (twigsBytes) sheet = twigSheet(await createImageBitmap(new Blob([twigsBytes], { type: 'image/jpeg' })), [0.95, 1.0, 0.82]);
@@ -168,6 +172,11 @@ export async function makeFoliage(twigsBytes = null, fernBytes = null, leavesByt
     const lsheet = twigSheet(await createImageBitmap(new Blob([leavesBytes], { type: 'image/jpeg' })), [0.5, 0.66, 0.4]);
     painters[2] = (c, S2, r) => paintShrubReal(c, S2, r, lsheet);
   }
+  if (grassBytes) {                                   // tufos e lâminas fotográficos de grama (Poly Haven grass_medium_01/02)
+    const [cb, bb] = await Promise.all([createImageBitmap(new Blob([grassBytes.clumps], { type: 'image/jpeg' })), createImageBitmap(new Blob([grassBytes.blades], { type: 'image/jpeg' }))]);
+    const cs = twigSheet(cb, [0.6, 0.78, 0.5]), bs = twigSheet(bb, [0.8, 0.95, 0.62]);
+    painters[4] = (c, S2) => { c.drawImage(cs, 0, 0); c.drawImage(bs, 0, 264, S2, S2 - 264); };
+  } else painters[4] = () => {};
   if (sheet) {
     painters[0] = (c, S2, r) => paintSpruceReal(c, S2, r, sheet);
     const bmp = await createImageBitmap(new Blob([twigsBytes], { type: 'image/jpeg' }));   // lariço: os mesmos ramilhetes, em verde-amarelado claro e fresco

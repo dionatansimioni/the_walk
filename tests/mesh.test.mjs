@@ -60,3 +60,19 @@ test('chão da floresta: malhas válidas, com musgo e dentro de limites razoáve
   for (let i = 0; i < set.rock.length; i += VERT_FLOATS) if (set.rock[i + 7] > set.rock[i + 6] * 1.08) greens++;
   assert.ok(greens > set.rock.length / VERT_FLOATS * 0.1, 'rocha com musgo');
 });
+
+import { tuftMesh } from '../src/forestfloor.js';
+import { CLUMPS } from '../src/foliagetex.js';
+test('tufo de grama: cartões de folhagem (camada 4) com UV dentro do atlas', () => {
+  for (const lod of [0, 1]) {
+    const m = tuftMesh(lod, 3, CLUMPS);
+    assert.ok(m.length > 0 && m.length % (VERT_FLOATS * 3) === 0);
+    for (let i = 0; i < m.length; i += VERT_FLOATS) {
+      assert.equal(Math.floor(m[i + 9] / 10 + 0.05), 4);
+      assert.equal(Math.floor(m[i + 10] / 2), 4);
+      assert.ok(m[i + 11] >= 0 && m[i + 11] <= 0.27, 'faixa de tufos');
+      assert.ok(Math.hypot(m[i], m[i + 2]) < 0.6 && m[i + 1] <= 0.6);
+    }
+  }
+  assert.deepEqual(Array.from(tuftMesh(0, 3, CLUMPS)), Array.from(tuftMesh(0, 3, CLUMPS)));
+});

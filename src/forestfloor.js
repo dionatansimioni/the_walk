@@ -105,3 +105,23 @@ export function mossPatchMesh(lod, seed = 1) {
   }
   return b.float32();
 }
+
+/**
+ * Tufo de grama fotográfico: três cartões cruzados (60°) com recortes reais de touceiras (camada 4 do atlas de folhagem).
+ * @param {number[][]} clumps retângulos (x, y, w, h) em pixels do atlas 1024²; a faixa de tufos começa em v = 0
+ */
+export function tuftMesh(lod, seed, clumps, layer = 4) {
+  const r = rng(seed * 131 + 17), b = new MeshBuilder(), n = lod === 0 ? 3 : 2, S = 1024;
+  for (let i = 0; i < n; i++) {
+    const [x, y, w, h] = clumps[Math.floor(r() * clumps.length)], hh = 0.30 + 0.12 * r(), ww = hh * (w / h), a = (i / n) * Math.PI + r() * 0.4, ca = Math.cos(a), sa = Math.sin(a);
+    const u0 = x / S, u1 = (x + w) / S, v0 = y / S, v1 = (y + h) / S, flip = r() < 0.5;
+    const P = (s, yy) => [ca * ww * s, yy, sa * ww * s];
+    const V = (s, yy, u, v, sway) => { const p = P(s, yy); b.v(p[0], p[1], p[2], 0, 1, 0, [1, 1, 1], 40 + sway, 2 * layer + u, v); };
+    const ua = flip ? u1 : u0, ub = flip ? u0 : u1;
+    V(-0.5, 0, ua, v1, 0); V(0.5, 0, ub, v1, 0); V(0.5, hh, ub, v0, 0.7);
+    V(-0.5, 0, ua, v1, 0); V(0.5, hh, ub, v0, 0.7); V(-0.5, hh, ua, v0, 0.7);
+    V(0.5, 0, ub, v1, 0); V(-0.5, 0, ua, v1, 0); V(-0.5, hh, ua, v0, 0.7);
+    V(0.5, 0, ub, v1, 0); V(-0.5, hh, ua, v0, 0.7); V(0.5, hh, ub, v0, 0.7);
+  }
+  return b.float32();
+}

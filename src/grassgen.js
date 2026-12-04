@@ -80,7 +80,7 @@ export class GrassGen {
           const lr = Math.pow(pr, 2.2) * 0.46 * 1.45, lg = Math.pow(pg, 2.2) * 0.46 * 1.45, lb = Math.pow(pb, 2.2) * 0.46 * 1.45;
           cr = cr * 0.25 + lr * 0.75; cg = cg * 0.25 + lg * 0.75; cb = cb * 0.25 + lb * 0.75;
         }
-        const k = (0.7 + 0.5 * n1) * (this.rgb ? 1.0 : 1.45), fo = 1 - forest * 0.6;   // 1.0: iguala o brilho da grama ao do WebGPU
+        const k = (0.7 + 0.5 * n1) * (this.rgb ? 0.72 : 1.45), fo = 1 - forest * 0.6;   // 1.0: iguala o brilho da grama ao do WebGPU
         const t1 = 0.70 + 0.5 * r4, t3 = 0.55 + 0.35 * hash(ix, iz, 6), o = this.count++ * TUFT_FLOATS;
         back[o] = gx; back[o + 1] = h; back[o + 2] = gz; back[o + 3] = hs;
         back[o + 4] = Math.min(0.5, cr * k * t1 * fo + 0.004); back[o + 5] = Math.min(0.5, cg * k * fo * (this.rgb ? 0.9 : 1) + 0.012); back[o + 6] = Math.min(0.5, cb * k * t3 * fo);

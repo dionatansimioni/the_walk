@@ -42,7 +42,7 @@ fn gen(@builtin(global_invocation_id) id: vec3u) {
   tuftsW[slot * 2u] = vec4f(wp, hs);
   // Cor-base: albedo do solo reforçado e esverdeado; w = semente para variações.
   let tint = vec3f(0.70 + 0.5 * r4, 1.0, 0.55 + 0.35 * hash21(cell + 9.1));
-  tuftsW[slot * 2u + 1u] = vec4f(clamp(gm.alb * 1.45 * tint + vec3f(0.004, 0.012, 0.0), vec3f(0.0), vec3f(0.5)), hash21(cell + 2.2));
+  tuftsW[slot * 2u + 1u] = vec4f(clamp(gm.alb * 1.05 * tint + vec3f(0.004, 0.012, 0.0), vec3f(0.0), vec3f(0.5)), hash21(cell + 2.2));
 }
 
 // ---------------- Render ----------------

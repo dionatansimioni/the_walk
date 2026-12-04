@@ -14,7 +14,10 @@ import fernPng from '../assets/tex/fern.png';
 import boulderBin from '../assets/models/boulder.bin';
 import deadlogBin from '../assets/models/deadlog.bin';
 import { parseModel, toGameMesh } from './imported.js';
-import { mossify } from './forestfloor.js';
+import { mossify, tuftMesh } from './forestfloor.js';
+import { CLUMPS, BLADE_UV } from './foliagetex.js';
+import grassClumpsJpg from '../assets/tex/grass_clumps.jpg';
+import grassBladesJpg from '../assets/tex/grass_blades.jpg';
 import { loadAlbedo, loadDetail } from './world.js';
 import { INST_FLOATS } from './props.js';
 import { logMesh, stumpMesh, mossRockMesh, mossPatchMesh } from './forestfloor.js';
@@ -23,7 +26,7 @@ import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
 import { GLRenderer } from './gl.js';
-import { placeLandmarks, placeForest, placeRocks } from './props.js';
+import { placeLandmarks, placeForest, placeRocks, placeTufts } from './props.js';
 import { spruceMesh, larchMesh, arollaMesh, shrubMesh, fernMesh, flowerMesh } from './trees.js';
 import * as M from './mesh.js';
 import { Herd, Birds, Butterflies } from './life.js';
@@ -300,12 +303,13 @@ async function boot() {
     setStatus('Lendo a fotografia aérea…', 0.03);
     const alb = await loadAlbedo(albedoJpg);
     terrain = await generateTerrain({ heightsZ, rgb: alb.rgb }, (p) => setStatus('Esculpindo as montanhas…', 0.1 + p * 0.7), () => new Promise((r) => setTimeout(r, 0)));
-    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg); terrain.detailN = await loadDetail(normalJpg); terrain.foliage = await makeFoliage(twigsJpg, fernPng, leavesJpg);
+    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg); terrain.detailN = await loadDetail(normalJpg); terrain.foliage = await makeFoliage(twigsJpg, fernPng, leavesJpg, { clumps: grassClumpsJpg, blades: grassBladesJpg });
     setStatus('Preparando a GPU…', 0.85);
     setStatus('Plantando a floresta…', 0.82);
     await new Promise((r) => setTimeout(r, 0));
     const lm = placeLandmarks(terrain.data, terrain.trail);
     const forest = placeForest(terrain.data, lm.exclusions, terrain.rgb);
+    const tufts = placeTufts(terrain.data, terrain.trail, lm.exclusions, terrain.rgb);
     const rocks = placeRocks(terrain.data, lm.exclusions);
     window.__forest = forest;   // inspeção em ferramentas/depuração
     const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
@@ -325,6 +329,7 @@ async function boot() {
       ...fernModels.map((lods, k) => ({ name: 'ferns' + k, lods, instances: forest.ferns[k].data(), dist: [30, 90, 160], radius: 1.0 })),
       ...[0, 1, 2, 3].map((k) => ({ name: 'flowers' + k, lods: [flowerMesh(0, k, 1), flowerMesh(1, k, 1)], instances: forest.flowers[k].data(), dist: [30, 90, 140], radius: 0.6 })),
       { name: 'shrubs', lods: [shrubMesh(0, 1), shrubMesh(1, 1)], instances: forest.shrubs.data(), dist: [70, 300, 380], radius: 1.6 },
+      { name: 'tufts', lods: [tuftMesh(0, 1, CLUMPS), tuftMesh(1, 2, CLUMPS)], instances: tufts.data(), dist: [40, 90, 110], radius: 0.9 },
       { name: 'logs', lods: realLog, instances: forest.logs.data(), dist: [120, 260, 260], radius: 4 },
       { name: 'stumps', lods: [stumpMesh(0, 1), stumpMesh(1, 2)], instances: forest.stumps.data(), dist: [100, 220, 220], radius: 1 },
       { name: 'boulders0', lods: realBoulder, instances: forest.boulders[0].data(), dist: [140, 320, 320], radius: 2.5 },

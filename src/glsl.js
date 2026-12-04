@@ -103,8 +103,8 @@ const vec3 DMEAN[6]=vec3[6](vec3(0.1269,0.1625,0.0306),vec3(0.7134,0.6877,0.6348
 vec3 detail(int layer, vec2 p, float tile, float dist){
   float lod=clamp(log2(max(dist*1.25/tile,1.0)),0.0,10.0);
   vec3 c=pow(textureLod(uDet,vec3(p/tile,float(layer)),lod).rgb,vec3(2.2));
-  vec3 r=c/DMEAN[layer]; float lr=dot(r,vec3(0.2126,0.7152,0.0722));
-  return clamp(mix(vec3(lr),r,0.3),vec3(0.2),vec3(3.0));
+  vec3 r=c/DMEAN[layer]; float lr=pow(dot(r,vec3(0.2126,0.7152,0.0722)),0.78);
+  return clamp(mix(vec3(lr),r,0.3),vec3(0.2),vec3(2.4));
 }
 vec3 detailTri(int layer, vec3 wp, vec3 n, float tile, float dist){
   vec3 w=pow(abs(n),vec3(4.0)); w/=(w.x+w.y+w.z);
@@ -145,7 +145,8 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   float veg=smoothstep(0.012,0.075,ms.g-max(ms.r,ms.b)*0.97);
   float mx=max(ms.r,max(ms.g,ms.b)), mn=min(ms.r,min(ms.g,ms.b));
   float photoSnow=smoothstep(0.66,0.82,mn)*(1.0-smoothstep(0.07,0.18,mx-mn));
-  vec3 mcn=mc*(pow(ml,0.85)*0.8/ml)*mix(0.46,0.95,photoSnow);
+  vec3 mcn1=mc*(pow(ml,0.85)*0.8/ml)*mix(0.46,0.95,photoSnow); float ml2=dot(mcn1,vec3(0.2126,0.7152,0.0722));
+  vec3 mcn=max(mix(vec3(ml2),mcn1,mix(1.55,1.0,photoSnow)),vec3(0.0))*mix(0.86,1.0,photoSnow);
   vec3 alb=mix(mix(grassC,rockC,rock),mcn*(0.78+0.44*n3),0.9);
   float snowline=2680.0-800.0*G.horizon.w+(n1-0.5)*300.0;
   float above=smoothstep(snowline,snowline+260.0,h+(n2-0.5)*40.0);
