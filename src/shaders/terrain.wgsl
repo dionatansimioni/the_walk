@@ -23,7 +23,9 @@ fn fs(i: VOut) -> @location(0) vec4f {
 
   // Micro-relevo: perturba a normal perto da câmera (rocha mais rugosa que grama).
   let fine = 1.0 - smoothstep(25.0, 260.0, dist);
-  let g0 = groundMat(wp, n, tf, dist);
+  // Material calculado UMA vez (com a normal da malha); a micro-perturbação só altera iluminação/tom.
+  var m = groundMat(wp, n, tf, dist);
+  let g0 = m;
   if (fine > 0.0) {
     let e = 0.6;
     let s = 1.7;
@@ -34,7 +36,6 @@ fn fs(i: VOut) -> @location(0) vec4f {
     n = normalize(n + vec3f(-dx, 0.0, -dz) * amp);
   }
   // Relevo de rocha: ruído triplanar (sem esticar nas paredes) com derivadas para a normal.
-  var m = groundMat(wp, n, tf, dist);
   let slope0 = 1.0 - n.y;
   var rk = 0.5;
   if (g0.rock > 0.05 || slope0 > 0.25) {
@@ -53,7 +54,7 @@ fn fs(i: VOut) -> @location(0) vec4f {
     // Gradiente 3D aproximado de cada plano.
     let gx = a2.y * tws.z * 0.16 + a3.y * tws.y * 0.16 + (b2.y * tws.z + b3.y * tws.y) * 0.9 * fine * 0.5;
     let gz = a1.y * tws.x * 0.16 + a3.z * tws.y * 0.16 + (b1.y * tws.x + b3.z * tws.y) * 0.9 * fine * 0.5;
-    n = normalize(n + vec3f(-gx, 0.0, -gz) * 2.4 * w);
+    n = normalize(n + clamp(vec3f(-gx, 0.0, -gz) * 0.5 * w, vec3f(-0.6), vec3f(0.6)));
     rk = mix(0.5, big.x * 0.75 + sm.x * 0.25, w);
   }
   m.alb *= mix(1.0, 0.62 + 0.75 * rk, g0.rock);

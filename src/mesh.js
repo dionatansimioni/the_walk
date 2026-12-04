@@ -190,7 +190,7 @@ export function summitCrossMesh() {
 
 /** Banco de madeira (mirante). */
 export function benchMesh() {
-  const b = new MeshBuilder(); const w = [0.28, 0.18, 0.1];
+  const b = new MeshBuilder(); const w = [0.13, 0.085, 0.05];
   box(b, 0, 0.5, 0, 1.8, 0.07, 0.5, w); box(b, 0, 0.9, -0.22, 1.8, 0.4, 0.06, w);
   box(b, -0.75, 0.25, 0, 0.08, 0.5, 0.45, w); box(b, 0.75, 0.25, 0, 0.08, 0.5, 0.45, w);
   return b.float32();
@@ -198,7 +198,7 @@ export function benchMesh() {
 
 /** Estaca de cerca (pasto). */
 export function fencePostMesh() {
-  const b = new MeshBuilder(); const w = [0.22, 0.15, 0.09];
+  const b = new MeshBuilder(); const w = [0.12, 0.08, 0.05];
   box(b, 0, 0.6, 0, 0.12, 1.2, 0.12, w);
   box(b, 1.2, 0.95, 0, 2.4, 0.06, 0.05, w); box(b, 1.2, 0.6, 0, 2.4, 0.06, 0.05, w);
   return b.float32();
@@ -246,7 +246,7 @@ export function birdMesh() {
 
 /** Borboleta (duas asas planas que batem). */
 export function butterflyMesh() {
-  const b = new MeshBuilder(); const c = [0.9, 0.55, 0.1];
+  const b = new MeshBuilder(); const c = [0.85, 0.8, 0.7];
   for (const s of [-1, 1]) {
     b.tri([0, 0, 0.04], [0.09 * s, 0, 0.08], [0.09 * s, 0, -0.06], c, c, c, 0, 1, 1);
     b.tri([0, 0, 0.04], [0.09 * s, 0, -0.06], [0.09 * s, 0, 0.08], c, c, c, 0, 1, 1);

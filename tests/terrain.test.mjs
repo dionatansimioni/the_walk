@@ -61,13 +61,13 @@ test('trilha liga o início ao mirante, dentro do mundo, com comprimento realist
   assert.ok(trail.len > 2500 && trail.len < 9000, `comprimento ${trail.len} m`);
 });
 
-test('trilha não é uma trincheira: terreno 12 m ao lado fica a ≤ 45 m da altura da trilha', () => {
+test('trilha não é uma trincheira: terreno 12 m ao lado fica a ≤ 40 m da altura da trilha', () => {
   let worst = 0;
   for (let k = 0; k < trail.len - 1; k += 20) {
     const tx = trail.x[k + 1] - trail.x[k], tz = trail.z[k + 1] - trail.z[k], l = Math.hypot(tx, tz) || 1;
     for (const s of [-12, 12]) worst = Math.max(worst, Math.abs(heightAt(data, trail.x[k] - tz / l * s, trail.z[k] + tx / l * s) - trail.h[k]));
   }
-  assert.ok(worst < 45, `desnível lateral máx ${worst.toFixed(1)} m`);
+  assert.ok(worst < 40, `desnível lateral máx ${worst.toFixed(1)} m`);
 });
 
 test('normalYAt em (0..1], e heightAt é contínuo', () => {

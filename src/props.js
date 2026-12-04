@@ -134,10 +134,10 @@ export function placeRocks(data, exclusions) {
     if (ny < 0.55) continue;                                   // paredões: sem pedras soltas "flutuando"
     const high = smoothstep(1900, 2700, y);
     const p = smoothstep(0.1, 0.4, slope) * (0.25 + 0.75 * high) * (1 - smoothstep(0.4, 0.45, slope)) + 0.012 + high * 0.02;
-    if (r() > p * 0.55) continue;
+    if (r() > p * 0.22) continue;
     if (trailAt(data, x, z) > 0.02 || forestAt(data, x, z) > 0.5 && r() < 0.7) continue;
     if (inExcl(exclusions, x, z)) continue;
-    const size = 0.35 + Math.pow(r(), 3.2) * 4.5 * (0.6 + high);
+    const size = 0.45 + Math.pow(r(), 2.6) * 4.2 * (0.6 + high);
     list.add(x, y - size * 0.18, z, size, r() * 6.283, r(), 0, 0.7 + r() * 0.6);
   }
   return list;

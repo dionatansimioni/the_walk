@@ -80,6 +80,8 @@ export function computeSky(hours, cloud, out) {
   // Alpenglow: máximo com o sol de 0° a ~5°, praticamente só com céu aberto.
   out.alpenglow = clamp(1 - Math.abs(e - 1.5) / 7, 0, 1) * (1 - c);
   out.night = clamp((-e - 2) / 7, 0, 1);
-  out.exposure = 0.62 + 1.9 * out.night;
+  // Exposição adaptativa (como o olho): sobe no crepúsculo e à noite.
+  const dusk = clamp((8 - e) / 20, 0, 1);
+  out.exposure = 0.62 + 2.6 * dusk * dusk * (3 - 2 * dusk);
   return out;
 }

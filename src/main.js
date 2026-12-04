@@ -5,6 +5,9 @@ import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
 import { placeLandmarks, placeTrees, placeRocks } from './props.js';
 import * as M from './mesh.js';
+import { Herd, Birds, Butterflies } from './life.js';
+import { WalkAudio } from './audio.js';
+import { surfaceAt, meadowAt } from './surface.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -30,7 +33,8 @@ if (params.has('cloud')) WEATHER[state.weatherIdx].cloud = +params.get('cloud');
 
 const keys = new Set();
 let locked = false, yawInput = 0, pitchInput = 0;
-let renderer, walker, ground, terrain;
+let renderer, walker, ground, terrain, herd, birds, butterflies;
+const audio = new WalkAudio();
 const sky = createSky();
 const cam = { ex: 0, ey: 0, ez: 0, yaw: 0, pitch: 0, roll: 0, pitchBob: 0, fovKick: 0, time: 0, sky, weather };
 
@@ -52,6 +56,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   switch (e.code) {
     case 'KeyC': state.weatherIdx = (state.weatherIdx + 1) % WEATHER.length; toast('Clima: ' + WEATHER[state.weatherIdx].name); break;
+    case 'KeyM': audio.start(); audio.setMuted(!audio.muted); toast(audio.muted ? 'Som desligado' : 'Som ligado'); break;
     case 'KeyP': state.paused = !state.paused; toast(state.paused ? 'Hora fixa' : 'Tempo correndo'); break;
     case 'KeyH': state.hud = !state.hud; $('hud').classList.toggle('on', state.hud); break;
     case 'KeyF': state.perf = !state.perf; $('perf').style.display = state.perf ? 'block' : 'none'; break;
@@ -69,7 +74,7 @@ document.addEventListener('pointerlockchange', () => {
   $('card').classList.toggle('hide', locked || !renderer);
   if (!locked && renderer) { $('go').hidden = false; $('go').textContent = 'Continuar'; $('keys').hidden = false; }
 });
-function startWalk() { canvas.requestPointerLock?.(); canvas.focus(); }
+function startWalk() { canvas.requestPointerLock?.(); canvas.focus(); audio.start(); }
 $('go').addEventListener('click', startWalk);
 canvas.addEventListener('click', () => { if (renderer && !locked) startWalk(); });
 addEventListener('resize', () => renderer?.resize());
@@ -114,8 +119,8 @@ function steerAuto(w, dt) {
 }
 
 // ---------- Laço principal ----------
-const frameLog = new Float32Array(1 << 16); let frameN = 0; let recording = false;
-let last = 0, hudT = 0, adaptT = 0, avgDt = 1 / 60, perfT = 0;
+const frameLog = new Float32Array(1 << 16), cpuLog = new Float32Array(1 << 16); let frameN = 0; let recording = false;
+let audioT = 0, last = 0, hudT = 0, adaptT = 0, avgDt = 1 / 60, perfT = 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -158,7 +163,25 @@ function frame(now) {
   cam.ex = walker.eyeX; cam.ey = walker.eyeY; cam.ez = walker.eyeZ;
   cam.yaw = walker.yaw; cam.pitch = walker.pitch; cam.roll = walker.roll; cam.pitchBob = walker.pitchBob;
   cam.fovKick = walker.fovKick; cam.time = now / 1000;
+  // Fauna.
+  herd.update(dt); renderer.setByName.cows.update(herd.out);
+  birds.update(dt, cam.time); renderer.setByName.birds.update(birds.out);
+  butterflies.update(cam.time, walker.x, walker.z, meadowAt(terrain.data, walker.x, walker.z)); renderer.setByName.butterflies.update(butterflies.out);
+  // Áudio: passos, sinos e ambiente.
+  if (walker.stepEvent) audio.footstep(surfaceAt(terrain.data, walker.x, walker.z, weather.snow), walker.lastStepSpeed, walker.stepEvent);
+  for (let i = 0; i < herd.nRing; i++) {
+    const c = herd.ringing[i], dx = herd.x[c] - walker.x, dz = herd.z[c] - walker.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    audio.bell((dx * Math.cos(walker.yaw) - dz * Math.sin(walker.yaw)) / dist, dist);   // pan = componente à direita da câmera
+  }
+  audioT += dt;
+  if (audioT > 0.1) {
+    audio.update(audioT, { wind: weather.wind, alt: walker.groundY, x: walker.x, z: walker.z, sunElev: sky.elevation, effort: walker.effort, breath: walker.breath, meadow: meadowAt(terrain.data, walker.x, walker.z), inForest: false });
+    audioT = 0;
+  }
+  const c0 = performance.now();
   renderer.frame(cam);
+  if (recording && frameN < frameLog.length) cpuLog[frameN - 1] = performance.now() - c0;
 
   // Resolução dinâmica: mantém a fluidez trocando nitidez por velocidade quando necessário.
   adaptT += dt;
@@ -197,7 +220,14 @@ async function boot() {
     const lm = placeLandmarks(terrain.data, terrain.trail);
     const trees = placeTrees(terrain.data, lm.exclusions);
     const rocks = placeRocks(terrain.data, lm.exclusions);
+    const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
+    herd = new Herd(terrain.data, bellSpots, 5);
+    birds = new Birds(terrain.data, 6);
+    butterflies = new Butterflies(terrain.data, 28);
     const models = [
+      { name: 'cows', lods: [M.cowMesh(1)], instances: herd.out, dynamic: true, radius: 2 },
+      { name: 'birds', lods: [M.birdMesh()], instances: birds.out, dynamic: true, radius: 6 },
+      { name: 'butterflies', lods: [M.butterflyMesh()], instances: butterflies.out, dynamic: true, radius: 1 },
       { name: 'trees', lods: [M.pineMesh(0, 1), M.pineMesh(1, 2), M.pineMesh(2, 3)], instances: trees.data(), dist: [220, 800, 9000], radius: 7 },
       { name: 'rocks', lods: [M.rockMesh(0, 3), M.rockMesh(1, 4)], instances: rocks.data(), dist: [260, 9000, 9000], radius: 1.6 },
       { name: 'chalets', lods: [M.chaletMesh()], instances: lm.chalets.data(), dist: [9e9, 9e9, 9e9], radius: 9 },
@@ -208,7 +238,7 @@ async function boot() {
       { name: 'marmots', lods: [M.marmotMesh()], instances: lm.marmots.data(), dist: [9e9, 9e9, 9e9], radius: 0.6 },
     ];
     setStatus('Preparando a GPU…', 0.9);
-    renderer = await Renderer.create(canvas, terrain.data, { scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models });
+    renderer = await Renderer.create(canvas, terrain.data, { scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models, off: params.get('off') || '' });
     ground = { height: (x, z) => heightAt(terrain.data, x, z), normalY: (x, z) => normalYAt(terrain.data, x, z) };
     const tr = terrain.trail, dx = tr.x[12] - tr.x[0], dz = tr.z[12] - tr.z[0];
     walker = createWalker(ground, tr.x[0], tr.z[0], Math.atan2(-dx, -dz));
@@ -228,8 +258,15 @@ async function boot() {
     window.__walk = {
       ready: true, renderer, walker, state, weather, cam,
       startRecording() { frameN = 0; recording = true; renderer.gpuSamples.length = 0; renderer.recording = true; },
-      stopRecording() { recording = false; renderer.recording = false; return { frames: Array.from(frameLog.subarray(1, frameN)), gpu: renderer.gpuSamples.slice() }; },
+      stopRecording() { recording = false; renderer.recording = false; return { frames: Array.from(frameLog.subarray(1, frameN)), cpu: Array.from(cpuLog.subarray(1, frameN)), gpu: renderer.gpuSamples.slice() }; },
       setHour(h) { state.hour = h; state.timeFlow = 0; },
+      /** Teletransporta ao índice k da trilha (usado pelo teste de desempenho para cobrir o percurso). */
+      setTrailIndex(k, dyawDeg = 0) {
+        const t = terrain.trail, i = Math.min(t.len - 12, Math.max(0, k | 0));
+        walker.x = t.x[i]; walker.z = t.z[i]; walker.groundY = heightAt(terrain.data, walker.x, walker.z);
+        walker.yaw = Math.atan2(-(t.x[i + 10] - t.x[i]), -(t.z[i + 10] - t.z[i])) + dyawDeg * Math.PI / 180;
+      },
+      trailLen: terrain.trail.len,
       errors: renderer.errors,
     };
   } catch (e) { showError(e); window.__walkError = String(e && e.message || e); }

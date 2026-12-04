@@ -28,13 +28,14 @@ const BAKE_PRELUDE = STRUCTS + BIND_BAKE + FUNCS;
 
 /** Conjunto de instâncias de um modelo com até 3 LODs; culling e desenho indireto na GPU. */
 class ModelSet {
-  constructor(r, { name, lods, instances, dist = [1e9, 1e9, 1e9], radius = 5 }) {
+  constructor(r, { name, lods, instances, dist = [1e9, 1e9, 1e9], radius = 5, dynamic = false }) {
     const d = r.device, U = GPUBufferUsage;
     this.r = r; this.name = name; this.n = instances.length / 8; this.lods = lods.length;
-    this.dist = dist; this.radius = radius;
+    this.dist = dist; this.radius = radius; this.dynamic = dynamic;
+    this.vcount = lods[0].length / VERT_FLOATS;
     this.inst = d.createBuffer({ label: name + '-inst', size: Math.max(32, instances.byteLength), usage: U.STORAGE | U.COPY_DST });
     if (this.n) d.queue.writeBuffer(this.inst, 0, instances);
-    this.vis = [0, 1, 2].map((i) => d.createBuffer({ label: `${name}-vis${i}`, size: Math.max(16, (i < this.lods ? this.n : 1) * 4), usage: U.STORAGE }));
+    this.vis = [0, 1, 2].map((i) => d.createBuffer({ label: `${name}-vis${i}`, size: Math.max(16, (i < this.lods ? this.n : 1) * 4), usage: U.STORAGE | U.COPY_DST }));
     this.args = d.createBuffer({ label: name + '-args', size: 48, usage: U.STORAGE | U.INDIRECT | U.COPY_DST });
     this.argsInit = new Uint32Array(12);
     this.vb = lods.map((m, i) => {
@@ -47,6 +48,10 @@ class ModelSet {
     dv.setUint32(0, this.n, true);
     dv.setFloat32(4, dist[0], true); dv.setFloat32(8, dist[1], true); dv.setFloat32(12, dist[2], true); dv.setFloat32(16, radius, true);
     d.queue.writeBuffer(this.ub, 0, u);
+    if (dynamic) {          // lista de visíveis = identidade (sem culling): são poucas instâncias
+      const id = new Uint32Array(Math.max(1, this.n)); for (let i = 0; i < id.length; i++) id[i] = i;
+      d.queue.writeBuffer(this.vis[0], 0, id);
+    }
     this.bgCull = d.createBindGroup({ layout: r.bglCull, entries: [
       { binding: 0, resource: { buffer: this.ub } }, { binding: 1, resource: { buffer: this.inst } },
       { binding: 2, resource: { buffer: this.vis[0] } }, { binding: 3, resource: { buffer: this.vis[1] } },
@@ -54,8 +59,10 @@ class ModelSet {
     this.bgDraw = [0, 1, 2].map((i) => d.createBindGroup({ layout: r.bglModelR, entries: [
       { binding: 0, resource: { buffer: this.inst } }, { binding: 1, resource: { buffer: this.vis[i] } }] }));
   }
+  /** Atualiza as instâncias de um conjunto dinâmico (sem alocar: usa a região exata do array). */
+  update(arr) { if (this.n) this.r.device.queue.writeBuffer(this.inst, 0, arr.buffer, arr.byteOffset, this.n * 32); }
   cull(enc) {
-    if (!this.n) return;
+    if (!this.n || this.dynamic) return;
     this.r.device.queue.writeBuffer(this.args, 0, this.argsInit);
     const p = enc.beginComputePass();
     p.setPipeline(this.r.cullPipe); p.setBindGroup(0, this.r.bgRender); p.setBindGroup(1, this.bgCull);
@@ -63,6 +70,7 @@ class ModelSet {
   }
   draw(pass) {
     if (!this.n) return;
+    if (this.dynamic) { pass.setBindGroup(1, this.bgDraw[0]); pass.setVertexBuffer(0, this.vb[0]); pass.draw(this.vcount, this.n); return; }
     for (let l = 0; l < this.lods; l++) {
       pass.setBindGroup(1, this.bgDraw[l]); pass.setVertexBuffer(0, this.vb[l]);
       pass.drawIndirect(this.args, l * 16);
@@ -92,6 +100,7 @@ export class Renderer {
 
   constructor(canvas, device, adapter, terrainData, opts) {
     this.canvas = canvas; this.device = device; this.adapter = adapter; this.opts = opts;
+    this.off = new Set((opts.off || '').split(',').filter(Boolean));   // depuração: ?off=grass,trees,water,sky,terrain,post
     this.terrainData = terrainData;
     this.msaa = opts.msaa ?? 4;
     this.scale = opts.scale ?? 1;
@@ -251,8 +260,8 @@ export class Renderer {
       depthStencil: { format: DEPTH_FMT, depthWriteEnabled: true, depthCompare: 'greater' },
       multisample: { count: this.msaa },
     });
-    this.sets = [];
-    for (const def of this.opts.models || []) this.sets.push(new ModelSet(this, def));
+    this.sets = []; this.setByName = {};
+    for (const def of this.opts.models || []) { const m = new ModelSet(this, def); this.sets.push(m); this.setByName[def.name] = m; }
 
     // ---- Água ----
     const waterMod = await this.module('water', RENDER_PRELUDE + MATERIAL + WATER);
@@ -294,8 +303,8 @@ export class Renderer {
     if (d.features.has('timestamp-query')) {
       this.qs = d.createQuerySet({ type: 'timestamp', count: 2 });
       this.qResolve = d.createBuffer({ size: 16, usage: U.QUERY_RESOLVE | U.COPY_SRC });
-      this.qRead = [0, 1].map(() => d.createBuffer({ size: 16, usage: U.COPY_DST | U.MAP_READ }));
-      this.qBusy = [false, false]; this.qIdx = 0;
+      this.qRead = Array.from({ length: 32 }, () => d.createBuffer({ size: 16, usage: U.COPY_DST | U.MAP_READ }));
+      this.qBusy = new Array(32).fill(false); this.qIdx = 0;
       this.mainPass.timestampWrites = { querySet: this.qs, beginningOfPassWriteIndex: 0 };
       this.postPass.timestampWrites = { querySet: this.qs, endOfPassWriteIndex: 1 };
     }
@@ -416,19 +425,17 @@ export class Renderer {
     rp.setBindGroup(0, this.bgRender);
     rp.setPipeline(this.terrainPipe);
     for (let l = 0; l < counts.length; l++) {
-      if (!counts[l]) continue;
+      if (!counts[l] || this.off.has('terrain')) continue;
       const m = this.lodMesh[l];
       rp.setVertexBuffer(0, m.vb); rp.setVertexBuffer(1, m.inst);
       rp.setIndexBuffer(m.ib, 'uint16');
       rp.drawIndexed(m.count, counts[l]);
     }
     rp.setPipeline(this.modelPipe);
-    for (const m of this.sets) m.draw(rp);
-    rp.setPipeline(this.grassPipe); rp.setBindGroup(1, this.bgGrassR);
-    rp.drawIndirect(this.grassArgs, 0);
-    rp.setPipeline(this.waterPipe); rp.draw(6);
-    rp.setPipeline(this.skyPipe);
-    rp.draw(3);
+    if (!this.off.has('trees')) for (const m of this.sets) m.draw(rp);
+    if (!this.off.has('grass')) { rp.setPipeline(this.grassPipe); rp.setBindGroup(1, this.bgGrassR); rp.drawIndirect(this.grassArgs, 0); }
+    if (!this.off.has('water')) { rp.setPipeline(this.waterPipe); rp.draw(6); }
+    if (!this.off.has('sky')) { rp.setPipeline(this.skyPipe); rp.draw(3); }
     rp.end();
 
     // Pós-processamento -> tela.
@@ -442,7 +449,7 @@ export class Renderer {
       qi = this.qIdx;
       enc.resolveQuerySet(this.qs, 0, 2, this.qResolve, 0);
       enc.copyBufferToBuffer(this.qResolve, 0, this.qRead[qi], 0, 16);
-      this.qIdx ^= 1;
+      this.qIdx = (this.qIdx + 1) & 31;
     }
     d.queue.submit([enc.finish()]);
     if (qi >= 0) {

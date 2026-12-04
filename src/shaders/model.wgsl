@@ -48,10 +48,17 @@ fn vs(@location(0) lp: vec3f, @location(1) ln: vec3f, @location(2) lc: vec3f, @l
   let yaw = B.x; let c = cos(yaw); let sn = sin(yaw);
   var p = lp * s;
   if (B.w > 0.01) { p.y *= B.w; }
+  var swayAmt = B.z;
+  if (B.z < 0.0) {
+    // Modo "bater asas" (aves/borboletas): B.z = -intensidade; as pontas (sway→1) sobem e descem.
+    let fl = -B.z;
+    p.y += sin(G.cam.w * (3.0 + 22.0 * fl) + B.y * 6.28) * sway * abs(lp.x) * s * fl * 1.5;
+    swayAmt = 0.0;
+  }
   // Balanço ao vento: cresce com o quadrado da altura relativa (topo balança mais, base fica firme).
   let wnd = G.ground.w;
   let ph = A.x * 0.071 + A.z * 0.053 + B.y * 6.28;
-  let w2 = sway * sway * B.z;
+  let w2 = sway * sway * swayAmt;
   let amp = (0.35 + 1.9 * wnd) * s;
   let gust = sin(G.cam.w * 0.8 + A.x * 0.01 + A.z * 0.008) * 0.5 + 0.5;
   p.x += (sin(G.cam.w * 1.3 + ph) * 0.6 + gust * 0.9 * wnd + sin(G.cam.w * 3.1 + ph * 2.0) * 0.12) * w2 * amp * 0.12;

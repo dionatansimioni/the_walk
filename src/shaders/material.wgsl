@@ -11,8 +11,10 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   let h = wp.y;
   let fine = 1.0 - smoothstep(35.0, 380.0, dist);
   let n1 = fbm2(wp.xz * 0.04);
-  let n2 = mix(0.5, vnoise(wp.xz * 0.33), 1.0 - smoothstep(200.0, 900.0, dist));
-  let n3 = mix(0.5, vnoise(wp.xz * 5.5) * 0.6 + vnoise(wp.xz * 17.0) * 0.4, fine);
+  var n2 = 0.5;
+  if (dist < 900.0) { n2 = mix(0.5, vnoise(wp.xz * 0.33), 1.0 - smoothstep(200.0, 900.0, dist)); }
+  var n3 = 0.5;
+  if (fine > 0.0) { n3 = mix(0.5, vnoise(wp.xz * 5.5) * 0.6 + vnoise(wp.xz * 17.0) * 0.4, fine); }
   let slope = 1.0 - n.y;
 
   // ---- Rocha x grama ----

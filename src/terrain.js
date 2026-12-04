@@ -17,7 +17,9 @@ export const HORN = { x: 950, z: -1650 }; // pico principal, estilo Matterhorn
 
 /** Início (perto do lago) e fim (mirante com vista do pico principal) da trilha. */
 export const START = { x: -1250, z: 900 };
-export const TRAIL_END = { x: 300, z: -500 };
+export const TRAIL_END = { x: -120, z: -380 };
+/** Fim do vale aberto: o eixo livre de montanhas segue até a base do pico principal (vista em "U"). */
+const VALLEY_END = { x: 800, z: -1250 };
 
 /** Altura-base (antes de escavar a trilha) em (x,z). Pura e determinística. */
 export function baseHeight(x, z) {
@@ -30,17 +32,17 @@ export function baseHeight(x, z) {
   const crest = erodedFbm(wx / 900 + 5, wz / 900 - 60, 5, 3, true) * 0.5 + 0.5;
 
   // Rampa natural ao longo da direção da trilha (do lago para a crista).
-  const ux = 0.742, uz = -0.670;
-  const along = ((x - START.x) * ux + (z - START.z) * uz) / 2090;
+  const ux = 0.689, uz = -0.724;
+  const along = ((x - START.x) * ux + (z - START.z) * uz) / 2292;
   const ramp = 740 * smoothstep(0.04, 0.95, along);
 
   // Quanto mais longe do vale inicial, mais alpino.
   const dv = Math.hypot(x + 750, z - 650);
   // Corredor da trilha: montanhas só longe do eixo início→fim (vale suspenso ao longo da trilha).
-  const ax = TRAIL_END.x - START.x, az = TRAIL_END.z - START.z;
+  const ax = VALLEY_END.x - START.x, az = VALLEY_END.z - START.z;
   const tt = clamp(((x - START.x) * ax + (z - START.z) * az) / (ax * ax + az * az), 0, 1);
   const dAxis = Math.hypot(x - (START.x + ax * tt), z - (START.z + az * tt));
-  const m = smoothstep(700, 2100, dv) * smoothstep(220, 1000, dAxis);
+  const m = smoothstep(700, 2100, dv) * smoothstep(260, 1100, dAxis);
 
   let h = 1715 + roll * (1 - m * 0.6) + ramp;
   h += m * (150 + 1350 * Math.pow(mass, 1.5) * (0.65 + 0.5 * crest));
@@ -112,32 +114,40 @@ export function buildTrail(data) {
   return { x: t.x, z: t.z, h, len: n };
 }
 
-/** Nivela um degrau estreito em torno da trilha e grava máscara (canal 1) e distância (canal 3). */
+/**
+ * Assenta a trilha no relevo: o desnível entre o perfil da trilha e o terreno original (Δ)
+ * é espalhado por ~60 m com perfil suave (sem paredes). Também grava a máscara da trilha
+ * (canal 1, ~3 m de largura) e a distância a ela (canal 3, saturada em TRAIL_FALLOFF).
+ */
 export function carveTrail(data, trail) {
-  const R = TRAIL_FALLOFF;
+  const R = TRAIL_FALLOFF, R2 = 60;
+  const base = new Float32Array(trail.len);
+  for (let k = 0; k < trail.len; k++) base[k] = heightAt(data, trail.x[k], trail.z[k]);
   const acc = new Float32Array(N * N), wsum = new Float32Array(N * N);
-  const blend = new Float32Array(N * N), mask = new Float32Array(N * N), dmin = new Float32Array(N * N).fill(R);
-  const r = Math.ceil(R / CELL) + 1;
+  const dnear = new Float32Array(N * N).fill(1e9), mask = new Float32Array(N * N);
+  const r = Math.ceil(R2 / CELL) + 1;
   for (let k = 0; k < trail.len; k++) {
+    const dh = trail.h[k] - base[k];
     const px = (trail.x[k] / WORLD + 0.5) * (N - 1), pz = (trail.z[k] / WORLD + 0.5) * (N - 1);
     for (let j = Math.max(0, Math.floor(pz) - r); j <= Math.min(N - 1, Math.ceil(pz) + r); j++) {
       for (let i = Math.max(0, Math.floor(px) - r); i <= Math.min(N - 1, Math.ceil(px) + r); i++) {
         const d = Math.hypot((i - px) * CELL, (j - pz) * CELL);
-        if (d > R) continue;
-        const idx = j * N + i;
-        const w = 1 - smoothstep(1.8, R, d);
-        acc[idx] += w * trail.h[k]; wsum[idx] += w;
-        if (w > blend[idx]) blend[idx] = w;
-        if (d < dmin[idx]) dmin[idx] = d;
+        if (d > R2) continue;
+        const idx = j * N + i, q = d / 7, w = 1 / (1 + q * q);
+        acc[idx] += w * dh; wsum[idx] += w;
+        if (d < dnear[idx]) dnear[idx] = d;
         const m = 1 - smoothstep(1.2, 3.2, d);
         if (m > mask[idx]) mask[idx] = m;
       }
     }
   }
   for (let idx = 0; idx < N * N; idx++) {
-    if (wsum[idx] > 0) data[idx * STRIDE] = lerp(data[idx * STRIDE], acc[idx] / wsum[idx], blend[idx]);
+    if (wsum[idx] > 0) {
+      const t = 1 - smoothstep(1.5, R2, dnear[idx]);
+      data[idx * STRIDE] += (acc[idx] / wsum[idx]) * t * t * (3 - 2 * t);
+    }
     data[idx * STRIDE + 1] = mask[idx];
-    data[idx * STRIDE + 3] = dmin[idx] / R;
+    data[idx * STRIDE + 3] = Math.min(dnear[idx], R) / R;
   }
 }
 

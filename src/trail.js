@@ -34,7 +34,7 @@ class Heap {
  * @param cell tamanho da célula do grafo (m)
  * @returns Float32Array intercalado [x0,z0,x1,z1,...] da polilinha bruta (nós do A*), ou null.
  */
-export function routePath(w, start, end, { cell = 14, maxGrade = 0.2 } = {}) {
+export function routePath(w, start, end, { cell = 14, maxGrade = 0.15 } = {}) {
   const M = Math.floor(w.world / cell), half = w.world / 2;
   const px = (i) => (i + 0.5) * cell - half;
   const H = new Float32Array(M * M), NY = new Float32Array(M * M);
