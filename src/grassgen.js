@@ -23,8 +23,8 @@ export function grassDensity(h, ny, trail, forest, lakeD = 1e9, veg = 1) {
 }
 
 export class GrassGen {
-  constructor(data, maxTufts = 40000) {
-    this.data = data; this.max = maxTufts;
+  constructor(data, maxTufts = 40000, rgb = null) {
+    this.data = data; this.max = maxTufts; this.rgb = rgb;
     this.front = new Float32Array(maxTufts * TUFT_FLOATS); this.back = new Float32Array(maxTufts * TUFT_FLOATS);
     this.frontCount = 0; this.count = 0;
     this.cx = 1e9; this.cz = 1e9;               // centro da geração em curso/última
@@ -64,7 +64,7 @@ export class GrassGen {
         if (this.rgb) {                       // cor e vegetação reais, lidas da fotografia aérea
           const S = this.rgb.width, px = Math.min(S - 1, Math.max(0, Math.floor((gx / WORLD + 0.5) * S))), pz = Math.min(S - 1, Math.max(0, Math.floor((gz / WORLD + 0.5) * S)));
           const k = (pz * S + px) * 4; pr = this.rgb.data[k] / 255; pg = this.rgb.data[k + 1] / 255; pb = this.rgb.data[k + 2] / 255;
-          veg = smooth(0.012, 0.075, pg - Math.max(pr, pb) * 0.97);
+          veg = 0.12 + 0.88 * smooth(0.012, 0.075, pg - Math.max(pr, pb) * 0.97);
         }
         const dens = grassDensity(h, ny, trail, forest, Math.hypot(gx - LAKE.x, gz - LAKE.z), veg);
         const r4 = hash(ix, iz, 4);
@@ -80,10 +80,10 @@ export class GrassGen {
           const lr = Math.pow(pr, 2.2) * 0.46 * 1.45, lg = Math.pow(pg, 2.2) * 0.46 * 1.45, lb = Math.pow(pb, 2.2) * 0.46 * 1.45;
           cr = cr * 0.25 + lr * 0.75; cg = cg * 0.25 + lg * 0.75; cb = cb * 0.25 + lb * 0.75;
         }
-        const k = (0.7 + 0.5 * n1) * (this.rgb ? 1 : 1.45), fo = 1 - forest * 0.6;
+        const k = (0.7 + 0.5 * n1) * (this.rgb ? 1.0 : 1.45), fo = 1 - forest * 0.6;   // 1.0: iguala o brilho da grama ao do WebGPU
         const t1 = 0.70 + 0.5 * r4, t3 = 0.55 + 0.35 * hash(ix, iz, 6), o = this.count++ * TUFT_FLOATS;
         back[o] = gx; back[o + 1] = h; back[o + 2] = gz; back[o + 3] = hs;
-        back[o + 4] = Math.min(0.5, cr * k * t1 * fo + 0.004); back[o + 5] = Math.min(0.5, cg * k * fo + 0.012); back[o + 6] = Math.min(0.5, cb * k * t3 * fo);
+        back[o + 4] = Math.min(0.5, cr * k * t1 * fo + 0.004); back[o + 5] = Math.min(0.5, cg * k * fo * (this.rgb ? 0.9 : 1) + 0.012); back[o + 6] = Math.min(0.5, cb * k * t3 * fo);
         back[o + 7] = hash(ix, iz, 7);
       }
     }
