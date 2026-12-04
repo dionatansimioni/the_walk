@@ -60,7 +60,7 @@ export function starCone(b, x, y, z, r, h, points, jag, cBase, cTip, swayBase, s
 }
 
 /** Esfera achatada de baixo polígono, deformada por ruído (rochas, corpos de animais). */
-export function blob(b, cx, cy, cz, rx, ry, rz, seed, col, sub = 1, rough = 0.25, yawRot = 0, colVar = 0.12) {
+export function blob(b, cx, cy, cz, rx, ry, rz, seed, col, sub = 1, rough = 0.25, yawRot = 0, colVar = 0.12, w = 0, smooth = false) {
   const rand = rng(seed);
   // Icosaedro + subdivisão.
   const t = (1 + Math.sqrt(5)) / 2;
@@ -86,7 +86,11 @@ export function blob(b, cx, cy, cz, rx, ry, rz, seed, col, sub = 1, rough = 0.25
   };
   for (const [i, j, k] of F) {
     const f = 1 + (rand() - 0.5) * 2 * colVar;
-    b.tri(pt(i), pt(j), pt(k), mul3(col, f));
+    if (!smooth) { b.tri(pt(i), pt(j), pt(k), mul3(col, f), mul3(col, f), mul3(col, f), w); continue; }
+    for (const idx of [i, j, k]) {          // normal de elipsoide por vértice: copa macia, sem facetas
+      const v = V[idx], p = pt(idx), nx = v[0] / rx, ny = v[1] / ry, nz = v[2] / rz, l = Math.hypot(nx, ny, nz) || 1;
+      b.v(p[0], p[1], p[2], (nx * cosY - nz * sinY) / l, ny / l, (nx * sinY + nz * cosY) / l, mul3(col, f), w);
+    }
   }
 }
 
@@ -101,12 +105,12 @@ export function box(b, cx, cy, cz, sx, sy, sz, c, yaw = 0, cTop = c, w = 0) {
 }
 
 /** Telhado de duas águas (prisma): cumeeira ao longo de X local, beiral saliente. */
-export function gable(b, cx, cy, cz, len, wid, hgt, c, yaw = 0, cEdge = c) {
+export function gable(b, cx, cy, cz, len, wid, hgt, c, yaw = 0, cEdge = c, w = 0) {
   const hx = len / 2, hz = wid / 2, cs = Math.cos(yaw), sn = Math.sin(yaw);
   const P = (x, y, zz) => [cx + x * cs - zz * sn, cy + y, cz + x * sn + zz * cs];
   const a = P(-hx, 0, -hz), bb = P(hx, 0, -hz), cc = P(hx, 0, hz), d = P(-hx, 0, hz), r0 = P(-hx, hgt, 0), r1 = P(hx, hgt, 0);
-  b.quad2(a, bb, r1, r0, c); b.quad2(d, r0, r1, cc, mul3(c, 0.92));
-  b.tri(a, r0, d, cEdge); b.tri(bb, cc, r1, cEdge);
+  b.quad2(a, bb, r1, r0, c, w); b.quad2(d, r0, r1, cc, mul3(c, 0.92), w);
+  b.tri(a, r0, d, cEdge, cEdge, cEdge, w); b.tri(bb, cc, r1, cEdge, cEdge, cEdge, w);
 }
 
 // ---------------------------------------------------------------- Modelos
@@ -119,7 +123,7 @@ export function pineMesh(lod, seed = 1) {
   const rand = rng(seed * 977 + lod);
   const b = new MeshBuilder();
   const H = 17;
-  cylinder(b, 0, 0, 0, 0.32, 0.07, H, lod === 0 ? 7 : 5, BARK, mul3(BARK, 0.8), 0, 0.9);
+  cylinder(b, 0, 0, 0, 0.32, 0.07, H, lod === 0 ? 7 : 5, BARK, mul3(BARK, 0.8), 30, 30.9);
   const tiers = lod === 0 ? 11 : lod === 1 ? 7 : 4;
   const pts = lod === 0 ? 9 : lod === 1 ? 6 : 4;
   for (let k = 0; k < tiers; k++) {
@@ -135,7 +139,7 @@ export function pineMesh(lod, seed = 1) {
 
 export function rockMesh(lod, seed = 3) {
   const b = new MeshBuilder();
-  blob(b, 0, 0.35, 0, 1.0, 0.7, 0.9, seed, [0.30, 0.285, 0.265], lod === 0 ? 1 : 0, lod === 0 ? 0.3 : 0.18, 0, 0.16);
+  blob(b, 0, 0.35, 0, 1.0, 0.7, 0.9, seed, [0.30, 0.285, 0.265], lod === 0 ? 1 : 0, lod === 0 ? 0.3 : 0.18, 0, 0.16, 20);
   return b.float32();
 }
 
@@ -144,33 +148,34 @@ const WOOD_DARK = [0.075, 0.045, 0.028], WOOD_MID = [0.16, 0.095, 0.05], ROOF = 
 /** Chalé suíço: base de pedra, paredes de madeira escura, telhado largo, sacada e janelas com venezianas. */
 export function chaletMesh() {
   const b = new MeshBuilder();
-  box(b, 0, 0.5, 0, 9.2, 1.0, 7.2, [0.25, 0.23, 0.2]);                     // embasamento de pedra
-  box(b, 0, 3.0, 0, 8.6, 4.0, 6.6, WOOD_DARK, 0, WOOD_DARK);                // térreo/andar
-  box(b, 0, 5.6, 0, 8.8, 1.3, 6.8, WOOD_MID);                              // faixa superior
-  gable(b, 0, 6.2, 0, 11.4, 9.4, 3.2, ROOF, 0, WOOD_MID);                   // telhado de duas águas
-  box(b, 2.4, 8.2, -1.0, 0.8, 2.4, 0.8, [0.25, 0.23, 0.2]);                 // chaminé
+  box(b, 0, 0.5, 0, 9.2, 1.0, 7.2, [0.25, 0.23, 0.2], 0, [0.25, 0.23, 0.2], 20);                     // embasamento de pedra
+  box(b, 0, 3.0, 0, 8.6, 4.0, 6.6, WOOD_DARK, 0, WOOD_DARK, 10);                // térreo/andar
+  box(b, 0, 5.6, 0, 8.8, 1.3, 6.8, WOOD_MID, 0, WOOD_MID, 10);                              // faixa superior
+  gable(b, 0, 6.2, 0, 11.4, 9.4, 3.2, ROOF, 0, WOOD_MID, 10);                   // telhado de duas águas
+  box(b, 2.4, 8.2, -1.0, 0.8, 2.4, 0.8, [0.25, 0.23, 0.2], 0, [0.25, 0.23, 0.2], 20);                 // chaminé
   // Sacada frontal (+Z) e janelas.
-  box(b, 0, 4.1, 3.7, 7.6, 0.18, 1.6, WOOD_MID);
-  for (let i = -3; i <= 3; i++) box(b, i * 1.2, 4.7, 4.45, 0.12, 1.0, 0.12, WOOD_MID);
+  box(b, 0, 4.1, 3.7, 7.6, 0.18, 1.6, WOOD_MID, 0, WOOD_MID, 10);
+  for (let i = -3; i <= 3; i++) box(b, i * 1.2, 4.7, 4.45, 0.12, 1.0, 0.12, WOOD_MID, 0, WOOD_MID, 10);
   for (const x of [-2.6, 0, 2.6]) {
     box(b, x, 3.2, 3.32, 1.0, 1.3, 0.08, [0.04, 0.05, 0.07]);
-    box(b, x - 0.75, 3.2, 3.36, 0.45, 1.3, 0.1, [0.32, 0.07, 0.05]);
-    box(b, x + 0.75, 3.2, 3.36, 0.45, 1.3, 0.1, [0.32, 0.07, 0.05]);
+    box(b, x - 0.75, 3.2, 3.36, 0.45, 1.3, 0.1, [0.32, 0.07, 0.05], 0, [0.32, 0.07, 0.05], 10);
+    box(b, x + 0.75, 3.2, 3.36, 0.45, 1.3, 0.1, [0.32, 0.07, 0.05], 0, [0.32, 0.07, 0.05], 10);
     box(b, x, 5.45, 3.4, 0.9, 1.0, 0.08, [0.04, 0.05, 0.07]);
   }
-  box(b, 0, 1.9, 3.32, 1.1, 2.1, 0.1, [0.06, 0.035, 0.02]);                 // porta
+  box(b, 0, 1.9, 3.32, 1.1, 2.1, 0.1, [0.06, 0.035, 0.02], 0, [0.06, 0.035, 0.02], 10);                 // porta
   return b.float32();
 }
 
 /** Poste de sinalização suíço: placas amarelas com ponta vermelha e branca. */
 export function signpostMesh() {
   const b = new MeshBuilder();
-  const YEL = [0.9, 0.62, 0.02], RED = [0.7, 0.04, 0.03];
-  cylinder(b, 0, 0, 0, 0.07, 0.06, 2.6, 6, [0.18, 0.12, 0.08]);
+  const YEL = [0.55, 0.40, 0.035], RED = [0.40, 0.045, 0.035], POST = [0.17, 0.12, 0.085];
+  box(b, 0, 1.3, 0, 0.13, 2.6, 0.13, POST, 0, POST, 10);                    // poste de madeira quadrado
   for (const [y, yaw, len] of [[2.35, 0.2, 1.05], [2.0, -0.35, 0.9], [1.65, 0.05, 0.8]]) {
-    box(b, Math.cos(yaw) * len * 0.5, y, -Math.sin(yaw) * len * 0.5, len, 0.2, 0.03, YEL, yaw);
-    box(b, Math.cos(yaw) * (len - 0.1), y, -Math.sin(yaw) * (len - 0.1), 0.2, 0.2, 0.035, RED, yaw);
-    box(b, Math.cos(yaw) * (len * 0.5), y + 0.0, -Math.sin(yaw) * (len * 0.5) + 0.02, len * 0.7, 0.025, 0.035, [0.12, 0.1, 0.08], yaw);
+    const cx = Math.cos(yaw) * len * 0.5, cz = -Math.sin(yaw) * len * 0.5;
+    box(b, cx, y, cz, len, 0.2, 0.035, YEL, yaw, YEL, 10);                   // tábua pintada (veio aparece sob a tinta)
+    box(b, Math.cos(yaw) * (len - 0.09), y, -Math.sin(yaw) * (len - 0.09), 0.18, 0.2, 0.04, RED, yaw, RED, 10);   // ponta vermelha
+    box(b, cx, y, cz + 0.02, len * 0.62, 0.035, 0.04, [0.16, 0.14, 0.12], yaw, [0.16, 0.14, 0.12], 10);           // "texto" da placa
   }
   return b.float32();
 }
@@ -178,29 +183,30 @@ export function signpostMesh() {
 /** Cruz de cume (madeira) com pedras de base. */
 export function summitCrossMesh() {
   const b = new MeshBuilder();
-  const wood = [0.2, 0.13, 0.08];
+  const wood = [0.2, 0.15, 0.11];
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
-    blob(b, Math.cos(a) * 1.3, 0.3, Math.sin(a) * 1.3, 0.8, 0.5, 0.7, 11 + i, [0.32, 0.30, 0.28], 0, 0.2, a);
+    blob(b, Math.cos(a) * 1.3, 0.3, Math.sin(a) * 1.3, 0.8, 0.5, 0.7, 11 + i, [0.32, 0.30, 0.28], 0, 0.2, a, 0.12, 20);
   }
-  box(b, 0, 2.2, 0, 0.22, 4.4, 0.22, wood);
-  box(b, 0, 3.4, 0, 1.6, 0.2, 0.2, wood);
+  box(b, 0, 2.2, 0, 0.22, 4.4, 0.22, wood, 0, wood, 10);
+  box(b, 0, 3.4, 0, 1.6, 0.2, 0.2, wood, 0, wood, 10);
   return b.float32();
 }
 
 /** Banco de madeira (mirante). */
 export function benchMesh() {
-  const b = new MeshBuilder(); const w = [0.13, 0.085, 0.05];
-  box(b, 0, 0.5, 0, 1.8, 0.07, 0.5, w); box(b, 0, 0.9, -0.22, 1.8, 0.4, 0.06, w);
-  box(b, -0.75, 0.25, 0, 0.08, 0.5, 0.45, w); box(b, 0.75, 0.25, 0, 0.08, 0.5, 0.45, w);
+  const b = new MeshBuilder(); const w = [0.17, 0.12, 0.085];
+  const bx = (...a) => box(b, ...a, w, 0, w, 10);
+  bx(0, 0.5, 0, 1.8, 0.07, 0.5); bx(0, 0.9, -0.22, 1.8, 0.4, 0.06);
+  bx(-0.75, 0.25, 0, 0.08, 0.5, 0.45); bx(0.75, 0.25, 0, 0.08, 0.5, 0.45);
   return b.float32();
 }
 
 /** Estaca de cerca (pasto). */
 export function fencePostMesh() {
-  const b = new MeshBuilder(); const w = [0.12, 0.08, 0.05];
-  box(b, 0, 0.6, 0, 0.12, 1.2, 0.12, w);
-  box(b, 1.2, 0.95, 0, 2.4, 0.06, 0.05, w); box(b, 1.2, 0.6, 0, 2.4, 0.06, 0.05, w);
+  const b = new MeshBuilder(); const w = [0.16, 0.115, 0.08], bx = (...a) => box(b, ...a, w, 0, w, 10);
+  bx(0, 0.6, 0, 0.12, 1.2, 0.12);
+  bx(1.2, 0.95, 0, 2.4, 0.06, 0.05); bx(1.2, 0.6, 0, 2.4, 0.06, 0.05);
   return b.float32();
 }
 

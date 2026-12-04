@@ -1,5 +1,5 @@
 // Áudio 100% procedural (Web Audio): vento, água, insetos, passos por tipo de piso, respiração,
-// sinos de vaca e cantos de ave. Nenhum arquivo de som. Só é criado após um gesto do usuário.
+// cantos de ave. Nenhum arquivo de som. Só é criado após um gesto do usuário.
 import { SURFACE } from './surface.js';
 import { LAKE } from './terrain.js';
 
@@ -100,21 +100,6 @@ export class WalkAudio {
     // Cantos de ave (dia).
     this.timers.bird -= dt;
     if (this.timers.bird <= 0) { this.timers.bird = 5 + Math.random() * 14; if (day > 0.2 && s.alt < 2500) this.chirp(); }
-  }
-
-  /** Um toque de sino: dois parciais inarmônicos com decaimento exponencial, filtrados pela distância. */
-  bell(pan, dist) {
-    if (!this.ctx || this.ctx.state !== 'running' || dist > 320) return;
-    const ctx = this.ctx, t = ctx.currentTime, lv = 0.16 * Math.pow(1 - dist / 320, 2);
-    const g = ctx.createGain(), p = ctx.createStereoPanner(), f = ctx.createBiquadFilter();
-    f.type = 'lowpass'; f.frequency.value = 7000 / (1 + dist / 45); p.pan.value = clamp(pan, -1, 1);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lv, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
-    const f0 = 760 + Math.random() * 160;
-    for (const [mul, a] of [[1, 1], [2.76, 0.5], [5.4, 0.18]]) {
-      const o = ctx.createOscillator(); o.frequency.value = f0 * mul; const og = ctx.createGain(); og.gain.value = a;
-      o.connect(og).connect(g); o.start(t); o.stop(t + 1.6);
-    }
-    g.connect(f).connect(p).connect(this.master);
   }
 
   chirp() {

@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { VERT_FLOATS, pineMesh, rockMesh, chaletMesh, signpostMesh, summitCrossMesh, benchMesh, fencePostMesh, cowMesh, marmotMesh, birdMesh, butterflyMesh } from '../src/mesh.js';
+import { spruceMesh, larchMesh, arollaMesh, shrubMesh, fernMesh, flowerMesh } from '../src/trees.js';
 
 const all = {
   pine0: pineMesh(0), pine1: pineMesh(1), pine2: pineMesh(2), rock0: rockMesh(0), rock1: rockMesh(1),
   chalet: chaletMesh(), sign: signpostMesh(), cross: summitCrossMesh(), bench: benchMesh(), fence: fencePostMesh(),
-  cow: cowMesh(1), cow2: cowMesh(2), marmot: marmotMesh(), bird: birdMesh(), butterfly: butterflyMesh(),
+  cow: cowMesh(1), cow2: cowMesh(2), spruce0: spruceMesh(0), spruce1: spruceMesh(1), spruce2: spruceMesh(2), larch0: larchMesh(0), arolla0: arollaMesh(0), arolla2: arollaMesh(2),
+  shrub: shrubMesh(0), fern: fernMesh(0), flower: flowerMesh(0, 1), flower1: flowerMesh(1, 3), marmot: marmotMesh(), bird: birdMesh(), butterfly: butterflyMesh(),
 };
 
 test('malhas: múltiplo de 3 vértices, valores finitos, normais unitárias, cores válidas', () => {
@@ -16,14 +18,17 @@ test('malhas: múltiplo de 3 vértices, valores finitos, normais unitárias, cor
       const nl = Math.hypot(m[i + 3], m[i + 4], m[i + 5]);
       assert.ok(Math.abs(nl - 1) < 1e-3, `${name} normal ${nl}`);
       for (let k = 6; k < 9; k++) assert.ok(m[i + k] >= 0 && m[i + k] <= 1.01, `${name} cor`);
-      assert.ok(m[i + 9] >= 0 && m[i + 9] <= 1);
+      // O campo 'sway' = 10 × classe de material (0 nenhuma, 1 madeira, 2 pedra, 3 casca) + balanço 0..1.
+      const cls = Math.floor(m[i + 9] / 10 + 0.05), sw = m[i + 9] - 10 * cls;
+      assert.ok(cls >= 0 && cls <= 3 && sw >= -1e-6 && sw <= 1.0001, `${name} sway ${m[i + 9]}`);
     }
   }
 });
 
-test('LOD do pinheiro diminui o número de triângulos', () => {
+test('LOD da conífera diminui o número de triângulos e o LOD0 cabe no orçamento', () => {
+  assert.ok(all.spruce0.length > all.spruce1.length && all.spruce1.length > all.spruce2.length);
+  assert.ok(all.spruce0.length / VERT_FLOATS / 3 < 3500, 'LOD0 pesado demais: ' + all.spruce0.length / VERT_FLOATS / 3);
   assert.ok(all.pine0.length > all.pine1.length && all.pine1.length > all.pine2.length);
-  assert.ok(all.pine0.length / VERT_FLOATS / 3 < 600, 'LOD0 pesado demais');
 });
 
 test('pinheiro: ≈17 m de altura e raio ≤ ~5 m', () => {

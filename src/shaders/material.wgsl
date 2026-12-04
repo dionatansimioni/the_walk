@@ -14,6 +14,24 @@ fn macroSample(p: vec2f, dist: f32) -> vec3f {
   return textureSampleLevel(albedoTex, albedoSamp, uv, lod).rgb;
 }
 
+// Média linear de cada camada de detalhe (para tirar só a variação, sem mudar o brilho médio).
+const DMEAN = array<vec3f, 6>(vec3f(0.1269, 0.1625, 0.0306), vec3f(0.7134, 0.6877, 0.6348), vec3f(0.082, 0.0762, 0.0628),
+  vec3f(0.3365, 0.3116, 0.1104), vec3f(0.2051, 0.1274, 0.0746), vec3f(0.2683, 0.2055, 0.0884));
+
+/** Razão textura/média (linear) da camada `layer` em coordenadas planas p (m) com repetição `tile` (m).
+ *  A mip vem da distância: longe a razão tende a 1 (a textura vira só a cor média). */
+fn detail(layer: i32, p: vec2f, tile: f32, dist: f32) -> vec3f {
+  let lod = clamp(log2(max(dist * 1.25 / tile, 1.0)), 0.0, 10.0);
+  let c = pow(textureSampleLevel(detTex, detSamp, p / tile, layer, lod).rgb, vec3f(2.2));
+  let r = c / DMEAN[layer];
+  let lr = dot(r, vec3f(0.2126, 0.7152, 0.0722));
+  return clamp(mix(vec3f(lr), r, 0.3), vec3f(0.2), vec3f(3.0));   // sobretudo luminância: evita matizes falsos
+}
+fn detailTri(layer: i32, wp: vec3f, n: vec3f, tile: f32, dist: f32) -> vec3f {
+  var w = pow(abs(n), vec3f(4.0)); w = w / (w.x + w.y + w.z);
+  return detail(layer, wp.zy, tile, dist) * w.x + detail(layer, wp.xz, tile, dist) * w.y + detail(layer, wp.xy, tile, dist) * w.z;
+}
+
 fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   let h = wp.y;
   let fine = 1.0 - smoothstep(35.0, 380.0, dist);
@@ -81,6 +99,16 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   let shore = (1.0 - smoothstep(0.0, 2.2, dh)) * (1.0 - smoothstep(G.lake.z, G.lake.z + 6.0, distance(wp.xz, G.lake.xy)));
   let pebble = mix(vec3f(0.07, 0.065, 0.06), vec3f(0.19, 0.175, 0.155), n3);
   alb = mix(alb, pebble, shore * 0.9);
+
+  // ---- Detalhe fotográfico (CC0): grama, rocha, terra e cascalho reais sob a cor da foto aérea ----
+  let rG = detail(0, wp.xz + vec2f(3.1, 7.7), 2.3, dist) * detail(0, wp.xz * 0.37, 8.5, dist);
+  let rR = detailTri(2, wp, n, 3.2, dist) * detailTri(2, wp + vec3f(9.0), n, 11.0, dist);
+  let rP = mix(detail(3, wp.xz, 1.7, dist), detail(1, wp.xz + vec2f(5.0), 1.1, dist), 0.45 + 0.4 * n3);
+  let rS = detail(1, wp.xz, 1.3, dist);
+  var rr = mix(rG, rR, rock);
+  rr = mix(rr, rP, smoothstep(0.05, 0.85, tm));
+  rr = mix(rr, rS, shore * 0.9);
+  alb *= mix(rr, vec3f(1.0), snowProc * 0.75);
 
   var gm: GroundMat;
   gm.alb = alb;

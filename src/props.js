@@ -112,7 +112,8 @@ const inExcl = (ex, x, z) => { for (const e of ex) { const dx = x - e[0], dz = z
  * @returns {{spruce, larch, arolla, shrubs}} listas de instâncias
  */
 export function placeForest(data, exclusions, rgb = null) {
-  const spruce = new InstList(70000), larch = new InstList(70000), arolla = new InstList(40000), shrubs = new InstList(90000);
+  const spruce = new InstList(70000), larch = new InstList(70000), arolla = new InstList(40000), shrubs = new InstList(120000), ferns = new InstList(90000);
+  const flowers = [0, 1, 2, 3].map(() => new InstList(45000));
   const r = rng(2024), CELLM = 5.2, nC = Math.floor(WORLD / CELLM);
   const stand = (x, z) => { let h = Math.imul(Math.floor(x / 70), 73856093) ^ Math.imul(Math.floor(z / 70), 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   for (let j = 0; j < nC; j++) for (let i = 0; i < nC; i++) {
@@ -128,14 +129,23 @@ export function placeForest(data, exclusions, rgb = null) {
       sp.add(x, y - 0.25, z, s, r() * 6.283, r(), 1, 0.9 + 0.3 * r());
       continue;
     }
-    // Arbustos: onde não há floresta densa mas há vegetação (prado/borda de mata), fora da trilha.
-    if (f < 0.6 && y > 1700 && y < 2750 && u > 0.93 && nearLake(x, z, 4) === false && trailDistAt(data, x, z) > 3 && normalYAt(data, x, z) > 0.75 && !inExcl(exclusions, x, z) && waterDepthAt(data, x, z) === 0) {
-      let ok = true;
-      if (rgb) { const S = rgb.width, k = (Math.min(S - 1, Math.floor((z / WORLD + 0.5) * S)) * S + Math.min(S - 1, Math.floor((x / WORLD + 0.5) * S))) * 4; ok = rgb.data[k + 1] - Math.max(rgb.data[k], rgb.data[k + 2]) > 3; }
-      if (ok && v < 0.55 + f) shrubs.add(x, y - 0.05, z, 0.7 + r() * 1.1, r() * 6.283, r(), 0.6, 0.8 + 0.4 * r());
+    // Sub-bosque e prado: só em terreno suave, seco, fora da trilha e onde a foto aérea mostra vegetação.
+    if (u < 0.5 || y < 1700 || y > 2780 || trailDistAt(data, x, z) < 2.2 || normalYAt(data, x, z) < 0.72 || inExcl(exclusions, x, z) || nearLake(x, z, 3) || waterDepthAt(data, x, z) !== 0) continue;
+    let veg = 1;
+    if (rgb) { const S = rgb.width, k = (Math.min(S - 1, Math.floor((z / WORLD + 0.5) * S)) * S + Math.min(S - 1, Math.floor((x / WORLD + 0.5) * S))) * 4; veg = smoothstep(3, 20, rgb.data[k + 1] - Math.max(rgb.data[k], rgb.data[k + 2])); }
+    if (veg < 0.1) continue;
+    const pv = r();
+    if (f > 0.04 && f < 0.85) {                                   // borda e interior da mata: samambaias e arbustos
+      if (pv < 0.5 * veg) ferns.add(x, y - 0.03, z, 0.7 + 0.9 * r(), r() * 6.283, r(), 0.5, 0.8 + 0.4 * r());
+      else if (pv < 0.62) shrubs.add(x, y - 0.05, z, 0.6 + r() * 0.9, r() * 6.283, r(), 0.6, 0.8 + 0.4 * r());
+    } else if (f <= 0.04) {                                       // prado: flores em manchas + moitas
+      const patch = stand(x * 1.7 + 11, z * 1.7 - 5);                // manchas de ~40 m: flores agrupadas por espécie
+      const kind = Math.min(3, Math.floor(stand(x + 300, z - 300) * 4));
+      if (pv < 0.1 + 0.55 * patch * patch) flowers[(r() < 0.75 ? kind : (kind + 1 + Math.floor(r() * 3)) % 4)].add(x + r() * 3 - 1.5, y, z + r() * 3 - 1.5, 0.8 + 0.9 * r(), r() * 6.283, r(), 0.4, 0.8 + 0.5 * r());
+      else if (pv > 0.93 && y < 2650) shrubs.add(x, y - 0.05, z, 0.7 + r() * 1.1, r() * 6.283, r(), 0.6, 0.8 + 0.4 * r());
     }
   }
-  return { spruce, larch, arolla, shrubs };
+  return { spruce, larch, arolla, shrubs, ferns, flowers };
 }
 
 /** Rochas e blocos: mais nas encostas altas; pequenas pedras dispersas nos prados. */

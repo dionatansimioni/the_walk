@@ -2,13 +2,14 @@
 import { generateTerrain, heightAt, normalYAt, waterDepthAt } from './terrain.js';
 import heightsZ from '../assets/world/heights.z';
 import albedoJpg from '../assets/world/albedo.jpg';
-import { loadAlbedo } from './world.js';
+import detailJpg from '../assets/tex/detail.jpg';
+import { loadAlbedo, loadDetail } from './world.js';
 import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
 import { GLRenderer } from './gl.js';
 import { placeLandmarks, placeForest, placeRocks } from './props.js';
-import { spruceMesh, larchMesh, arollaMesh, shrubMesh } from './trees.js';
+import { spruceMesh, larchMesh, arollaMesh, shrubMesh, fernMesh, flowerMesh } from './trees.js';
 import * as M from './mesh.js';
 import { Herd, Birds, Butterflies } from './life.js';
 import { WalkAudio } from './audio.js';
@@ -62,7 +63,7 @@ function showError(e) {
 /** Cria o renderizador conforme a preferência; em 'auto', cai para WebGL2 se o WebGPU faltar, falhar ou for por software. */
 async function createRenderer(models, world) {
   const data = world.data;
-  const base = { albedo: world.albedo, rgb: world.rgb, scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models, off: params.get('off') || '' };
+  const base = { albedo: world.albedo, detail: world.detail, rgb: world.rgb, scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models, off: params.get('off') || '' };
   let why = '';
   if (gfxPref !== 'gl') {
     try {
@@ -228,13 +229,8 @@ function frame(now) {
   herd.update(dt); renderer.setByName.cows.update(herd.out);
   birds.update(dt, cam.time); renderer.setByName.birds.update(birds.out);
   butterflies.update(cam.time, walker.x, walker.z, meadowAt(terrain.data, walker.x, walker.z)); renderer.setByName.butterflies.update(butterflies.out);
-  // Áudio: passos, sinos e ambiente.
+  // Áudio: passos e ambiente.
   if (!free.on && walker.stepEvent) audio.footstep(surfaceAt(terrain.data, walker.x, walker.z, weather.snow), walker.lastStepSpeed, walker.stepEvent);
-  for (let i = 0; i < herd.nRing; i++) {
-    const c = herd.ringing[i], dx = herd.x[c] - walker.x, dz = herd.z[c] - walker.z;
-    const dist = Math.hypot(dx, dz) || 1;
-    audio.bell((dx * Math.cos(walker.yaw) - dz * Math.sin(walker.yaw)) / dist, dist);   // pan = componente à direita da câmera
-  }
   audioT += dt;
   if (audioT > 0.1) {
     audio.update(audioT, { wind: weather.wind, alt: free.on ? free.y : walker.groundY, x: free.on ? free.x : walker.x, z: free.on ? free.z : walker.z, sunElev: sky.elevation, effort: walker.effort, breath: walker.breath, meadow: meadowAt(terrain.data, walker.x, walker.z), inForest: false });
@@ -276,7 +272,7 @@ async function boot() {
     setStatus('Lendo a fotografia aérea…', 0.03);
     const alb = await loadAlbedo(albedoJpg);
     terrain = await generateTerrain({ heightsZ, rgb: alb.rgb }, (p) => setStatus('Esculpindo as montanhas…', 0.1 + p * 0.7), () => new Promise((r) => setTimeout(r, 0)));
-    terrain.albedo = alb.levels; terrain.rgb = alb.rgb;
+    terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg);
     setStatus('Preparando a GPU…', 0.85);
     setStatus('Plantando a floresta…', 0.82);
     await new Promise((r) => setTimeout(r, 0));
@@ -294,6 +290,8 @@ async function boot() {
       { name: 'spruce', lods: [spruceMesh(0, 1), spruceMesh(1, 1), spruceMesh(2, 1)], instances: forest.spruce.data(), dist: [180, 700, 9000], radius: 9 },
       { name: 'larch', lods: [larchMesh(0, 1), larchMesh(1, 1), larchMesh(2, 1)], instances: forest.larch.data(), dist: [180, 700, 9000], radius: 8 },
       { name: 'arolla', lods: [arollaMesh(0, 1), arollaMesh(1, 1), arollaMesh(2, 1)], instances: forest.arolla.data(), dist: [160, 600, 9000], radius: 6 },
+      { name: 'ferns', lods: [fernMesh(0, 1), fernMesh(1, 1)], instances: forest.ferns.data(), dist: [35, 120, 200], radius: 1.4 },
+      ...[0, 1, 2, 3].map((k) => ({ name: 'flowers' + k, lods: [flowerMesh(0, k, 1), flowerMesh(1, k, 1)], instances: forest.flowers[k].data(), dist: [30, 90, 140], radius: 0.6 })),
       { name: 'shrubs', lods: [shrubMesh(0, 1), shrubMesh(1, 1)], instances: forest.shrubs.data(), dist: [70, 300, 380], radius: 1.6 },
       { name: 'rocks', lods: [M.rockMesh(0, 3), M.rockMesh(1, 4)], instances: rocks.data(), dist: [260, 9000, 9000], radius: 1.6 },
       { name: 'chalets', lods: [M.chaletMesh()], instances: lm.chalets.data(), dist: [9e9, 9e9, 9e9], radius: 9 },

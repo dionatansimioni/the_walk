@@ -34,7 +34,7 @@ function program(gl, label, vs, fs) {
   const bi = gl.getUniformBlockIndex(p, 'Globals');
   if (bi !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, bi, 0);
   gl.useProgram(p);
-  for (const [n, u] of [['uTerr', 0], ['uAux', 1], ['uLow', 2], ['uHdr', 3], ['uAlb', 4]]) { const loc = gl.getUniformLocation(p, n); if (loc) gl.uniform1i(loc, u); }
+  for (const [n, u] of [['uTerr', 0], ['uAux', 1], ['uLow', 2], ['uHdr', 3], ['uAlb', 4], ['uDet', 5]]) { const loc = gl.getUniformLocation(p, n); if (loc) gl.uniform1i(loc, u); }
   return p;
 }
 
@@ -162,6 +162,14 @@ export class GLRenderer {
     lv.forEach((bm, i) => gl.texSubImage2D(gl.TEXTURE_2D, i, 0, 0, bm.width, bm.height, gl.RGBA, gl.UNSIGNED_BYTE, bm));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    // Texturas de detalhe fotográficas (array de camadas, mips gerados na CPU).
+    const det = this.opts.detail;
+    gl.activeTexture(gl.TEXTURE5); this.detTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.detTex);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, det[0].length, gl.RGBA8, det[0][0].width, det[0][0].height, det.length);
+    det.forEach((chain, l) => chain.forEach((bm, m) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, l, bm.width, bm.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, bm)));
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.REPEAT);
 
     // Terreno em chunks: um VAO por LOD.
     this.chunks = new ChunkSet(this.terrainData);

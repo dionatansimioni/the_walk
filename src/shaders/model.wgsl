@@ -37,12 +37,16 @@ struct VOut {
   @location(1) wp: vec3f,
   @location(2) nrm: vec3f,
   @location(3) tint: f32,
+  @location(4) cls: f32,
 }
 
 @vertex
 fn vs(@location(0) lp: vec3f, @location(1) ln: vec3f, @location(2) lc: vec3f, @location(3) sway: f32,
       @builtin(instance_index) ii: u32) -> VOut {
   let id = rvis[ii];
+  // Classe do material codificada em sway: 10 = madeira, 20 = pedra, 30 = casca (o resto, 0..1, é o balanço).
+  let cls = floor(sway / 10.0 + 0.05);
+  let sw = sway - 10.0 * cls;
   let A = rinst[id * 2u]; let B = rinst[id * 2u + 1u];
   let s = A.w;
   let yaw = B.x; let c = cos(yaw); let sn = sin(yaw);
@@ -52,13 +56,13 @@ fn vs(@location(0) lp: vec3f, @location(1) ln: vec3f, @location(2) lc: vec3f, @l
   if (B.z < 0.0) {
     // Modo "bater asas" (aves/borboletas): B.z = -intensidade; as pontas (sway→1) sobem e descem.
     let fl = -B.z;
-    p.y += sin(G.cam.w * (3.0 + 22.0 * fl) + B.y * 6.28) * sway * abs(lp.x) * s * fl * 1.5;
+    p.y += sin(G.cam.w * (3.0 + 22.0 * fl) + B.y * 6.28) * sw * abs(lp.x) * s * fl * 1.5;
     swayAmt = 0.0;
   }
   // Balanço ao vento: cresce com o quadrado da altura relativa (topo balança mais, base fica firme).
   let wnd = G.ground.w;
   let ph = A.x * 0.071 + A.z * 0.053 + B.y * 6.28;
-  let w2 = sway * sway * swayAmt;
+  let w2 = sw * sw * swayAmt;
   let amp = (0.35 + 1.9 * wnd) * s;
   let gust = sin(G.cam.w * 0.8 + A.x * 0.01 + A.z * 0.008) * 0.5 + 0.5;
   p.x += (sin(G.cam.w * 1.3 + ph) * 0.6 + gust * 0.9 * wnd + sin(G.cam.w * 3.1 + ph * 2.0) * 0.12) * w2 * amp * 0.12;
@@ -67,7 +71,7 @@ fn vs(@location(0) lp: vec3f, @location(1) ln: vec3f, @location(2) lc: vec3f, @l
   var o: VOut;
   o.wp = wpos;
   o.nrm = vec3f(ln.x * c + ln.z * sn, ln.y, -ln.x * sn + ln.z * c);
-  o.col = lc; o.tint = B.y;
+  o.col = lc; o.tint = B.y; o.cls = cls;
   o.pos = G.viewProj * vec4f(wpos, 1.0);
   return o;
 }
@@ -81,6 +85,12 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let nz = vnoise(i.wp.xz * 1.9 + i.wp.y * 1.3);
   let nz2 = vnoise(i.wp.xz * 7.3 + i.wp.y * 5.1);
   var base = i.col * mix(vec3f(0.80, 0.92, 0.78), vec3f(1.25, 1.1, 0.8), i.tint) * (0.55 + 0.9 * nz * nz2 + 0.2 * nz);
+  if (i.cls > 0.5) {                                    // textura fotográfica em espaço do mundo (triplanar)
+    let dd = distance(G.cam.xyz, i.wp);
+    if (i.cls < 1.5) { base *= detailTri(4, i.wp, n, 1.3, dd); }
+    else if (i.cls < 2.5) { base *= detailTri(2, i.wp, n, 1.6, dd); }
+    else { base *= detailTri(5, i.wp, n, 1.1, dd); }
+  }
   let sunD = G.sun.xyz;
   let ndl = max(dot(n, sunD), 0.0);
   let wrap = max(dot(n, sunD) * 0.5 + 0.5, 0.0);

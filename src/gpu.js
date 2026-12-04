@@ -150,6 +150,12 @@ export class Renderer {
     levels.forEach((bm, i) => d.queue.copyExternalImageToTexture({ source: bm }, { texture: this.albedoTex, mipLevel: i }, [bm.width, bm.height]));
     this.albedoSampler = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
 
+    // Texturas de detalhe (array de 6 camadas, 11 mips) com amostrador de repetição.
+    const det = this.opts.detail;
+    this.detailTex = d.createTexture({ label: 'detalhe', size: [det[0][0].width, det[0][0].height, det.length], mipLevelCount: det[0].length, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    det.forEach((chain, l) => chain.forEach((bm, m) => d.queue.copyExternalImageToTexture({ source: bm }, { texture: this.detailTex, mipLevel: m, origin: [0, 0, l] }, [bm.width, bm.height])));
+    this.detailSampler = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 });
+
     // ---- Layouts ----
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE;
     this.bglRender = d.createBindGroupLayout({ entries: [
@@ -158,6 +164,8 @@ export class Renderer {
       { binding: 2, visibility: V | F | C, buffer: { type: 'read-only-storage' } },
       { binding: 3, visibility: V | F | C, texture: { sampleType: 'float' } },
       { binding: 4, visibility: V | F | C, sampler: { type: 'filtering' } },
+      { binding: 5, visibility: V | F | C, texture: { sampleType: 'float', viewDimension: '2d-array' } },
+      { binding: 6, visibility: V | F | C, sampler: { type: 'filtering' } },
     ] });
     this.bglBake = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: C, buffer: { type: 'uniform' } },
@@ -171,6 +179,8 @@ export class Renderer {
       { binding: 2, resource: { buffer: this.auxBuf } },
       { binding: 3, resource: this.albedoTex.createView() },
       { binding: 4, resource: this.albedoSampler },
+      { binding: 5, resource: this.detailTex.createView({ dimension: '2d-array' }) },
+      { binding: 6, resource: this.detailSampler },
     ] });
     this.bgBake = d.createBindGroup({ layout: this.bglBake, entries: [
       { binding: 0, resource: { buffer: this.globalsBuf } },
@@ -257,7 +267,7 @@ export class Renderer {
       { binding: 0, visibility: V, buffer: { type: 'read-only-storage' } },
       { binding: 1, visibility: V, buffer: { type: 'read-only-storage' } },
     ] });
-    const modelMod = await this.module('model', RENDER_PRELUDE + MODEL);
+    const modelMod = await this.module('model', RENDER_PRELUDE + MATERIAL + MODEL);
     this.cullPipe = d.createComputePipeline({ label: 'cull', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglRender, this.bglCull] }),
       compute: { module: modelMod, entryPoint: 'cull' } });
     this.modelPipe = d.createRenderPipeline({

@@ -14,3 +14,17 @@ export async function loadAlbedo(jpegBytes, mipLevels = 5) {
   const img = cx.getImageData(0, 0, base.width, base.height);
   return { levels, rgb: { data: img.data, width: base.width } };
 }
+
+export const DETAIL_SIZE = 1024, DETAIL_LAYERS = 6;   // grama, cascalho, rocha, terra, madeira, casca
+
+/** Texturas fotográficas de detalhe (CC0), empilhadas verticalmente num JPEG. Devolve [camada][mip]. */
+export async function loadDetail(jpegBytes, layers = DETAIL_LAYERS, size = DETAIL_SIZE) {
+  const blob = new Blob([jpegBytes], { type: 'image/jpeg' });
+  const out = [];
+  for (let l = 0; l < layers; l++) {
+    const chain = [await createImageBitmap(blob, 0, l * size, size, size, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })];
+    for (let s = size >> 1; s >= 1; s >>= 1) chain.push(await createImageBitmap(chain[chain.length - 1], { resizeWidth: s, resizeHeight: s, resizeQuality: 'high', colorSpaceConversion: 'none' }));
+    out.push(chain);
+  }
+  return out;
+}
