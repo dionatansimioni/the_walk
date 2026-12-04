@@ -19,7 +19,7 @@ export function grassDensity(h, ny, trail, forest, lakeD = 1e9, veg = 1) {
   const slope = 1 - ny;
   const rock = smooth(0.42, 0.75, slope * 1.7 + (h - 3000) / 900);
   const shore = lakeD < LAKE.r + 6 ? 1 - smooth(0, 2.2, h - WATER_LEVEL) : 0;
-  return (1 - rock) * (1 - smooth(2650, 2950, h)) * (0.12 + 0.88 * veg) * (1 - smooth(0.1, 0.8, trail)) * (1 - shore) * (1 - forest * 0.75);
+  return (1 - rock) * (1 - smooth(2650, 2950, h)) * (0.42 + 0.58 * veg) * (1 - smooth(0.1, 0.8, trail)) * (1 - shore) * (1 - forest * 0.75);
 }
 
 export class GrassGen {

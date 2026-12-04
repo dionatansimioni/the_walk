@@ -135,7 +135,7 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   gm.rock = rock;
   gm.wet = shore;
   gm.dn = dnv * (1.0 - snowProc * 0.6);
-  gm.grass = (1.0 - rock) * (1.0 - snow) * (1.0 - smoothstep(2650.0, 2950.0, h + (n1 - 0.5) * 120.0)) * mix(0.12, 1.0, veg) *
+  gm.grass = (1.0 - rock) * (1.0 - snow) * (1.0 - smoothstep(2650.0, 2950.0, h + (n1 - 0.5) * 120.0)) * mix(0.42, 1.0, veg) *
              (1.0 - smoothstep(0.1, 0.8, tf.y)) * (1.0 - shore) * (1.0 - tf.z * 0.75);
   return gm;
 }

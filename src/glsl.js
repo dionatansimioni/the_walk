@@ -177,7 +177,7 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   vec3 dnv=mix(nGw*0.9,detailNTri(2,wp,n,3.2,dist)*1.3,rock);
   dnv=mix(dnv,nPw,smoothstep(0.05,0.85,tm)); dnv=mix(dnv,nSw,shore*0.9);
   GM gm; gm.alb=alb; gm.snow=snow; gm.rock=rock; gm.wet=shore; gm.dn=dnv*(1.0-snowProc*0.6); gm.dn=dnv*(1.0-snowProc*0.6);
-  gm.grass=(1.0-rock)*(1.0-snow)*(1.0-smoothstep(2650.0,2950.0,h+(n1-0.5)*120.0))*mix(0.12,1.0,veg)*(1.0-smoothstep(0.1,0.8,tf.y))*(1.0-shore)*(1.0-tf.z*0.75);
+  gm.grass=(1.0-rock)*(1.0-snow)*(1.0-smoothstep(2650.0,2950.0,h+(n1-0.5)*120.0))*mix(0.42,1.0,veg)*(1.0-smoothstep(0.1,0.8,tf.y))*(1.0-shore)*(1.0-tf.z*0.75);
   return gm;
 }
 `;
