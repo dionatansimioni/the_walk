@@ -107,7 +107,7 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let direct = G.sunCol.rgb * mix(ndl, wrap * wrap, 0.35) * a.z * sh;
   let sky = mix(G.ground.rgb, G.ambient.rgb, clamp(n.y * 0.5 + 0.5, 0.0, 1.0)) * (0.30 + 0.70 * a.w);
   let back = pow(max(dot(-V, sunD), 0.0), 4.0) * a.z * sh;
-  var col = base * (direct + sky * 1.7) + base * G.sunCol.rgb * back * 0.35;
+  var col = base * (direct + sky * 2.5) + base * G.sunCol.rgb * back * 0.35;
   col = applyFog(col, i.wp);
   return vec4f(col, alpha);
 }
