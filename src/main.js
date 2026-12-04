@@ -1,0 +1,209 @@
+// Ponto de entrada: carrega o mundo, liga entrada/HUD e roda o laço de simulação + render.
+import { generateTerrain, heightAt, normalYAt, START, TRAIL_CTRL, HALF } from './terrain.js';
+import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
+import { createSky, computeSky } from './atmosphere.js';
+import { Renderer } from './gpu.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const canvas = $('c');
+
+const state = {
+  hour: parseFloat(params.get('t') ?? '9.2'),
+  timeFlow: params.has('t') ? 0 : 1 / 180,   // horas de jogo por segundo real (1 h a cada 3 min)
+  paused: false,
+  weatherIdx: 0, hud: true, perf: params.has('perf'),
+};
+// Presets de clima: [nuvens, névoa, neve, vento]
+const WEATHER = [
+  { name: 'Céu limpo', cloud: 0.18, fog: 0.05, snow: 0.0, wind: 0.25 },
+  { name: 'Nuvens esparsas', cloud: 0.5, fog: 0.15, snow: 0.0, wind: 0.5 },
+  { name: 'Encoberto', cloud: 0.92, fog: 0.4, snow: 0.1, wind: 0.7 },
+  { name: 'Névoa no vale', cloud: 0.4, fog: 0.85, snow: 0.0, wind: 0.15 },
+  { name: 'Neve alta', cloud: 0.75, fog: 0.3, snow: 0.8, wind: 0.6 },
+];
+const weather = { cloud: WEATHER[0].cloud, fog: WEATHER[0].fog, snow: WEATHER[0].snow, wind: WEATHER[0].wind };
+if (params.has('w')) state.weatherIdx = Math.min(WEATHER.length - 1, +params.get('w') | 0);
+if (params.has('cloud')) WEATHER[state.weatherIdx].cloud = +params.get('cloud');
+
+const keys = new Set();
+let locked = false, yawInput = 0, pitchInput = 0;
+let renderer, walker, ground, terrain;
+const sky = createSky();
+const cam = { ex: 0, ey: 0, ez: 0, yaw: 0, pitch: 0, roll: 0, pitchBob: 0, fovKick: 0, time: 0, sky, weather };
+
+function setStatus(t, p) { $('status').textContent = t; if (p != null) $('bar').style.width = (p * 100).toFixed(0) + '%'; }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); }
+function showError(e) {
+  console.error(e);
+  $('barWrap').hidden = true; $('go').hidden = true;
+  setStatus('Não foi possível iniciar.');
+  const el = $('err'); el.hidden = false;
+  el.textContent = String(e && e.message || e) +
+    '\n\nDicas (Chrome no Linux): abra chrome://gpu e confira se "WebGPU" está como "Hardware accelerated". ' +
+    'Se não estiver, ative chrome://flags/#enable-unsafe-webgpu e #enable-vulkan e reinicie o Chrome.';
+}
+
+// ---------- Entrada ----------
+addEventListener('keydown', (e) => {
+  if (e.repeat && 'cCmMfFhHpP'.includes(e.key)) return;
+  keys.add(e.code);
+  switch (e.code) {
+    case 'KeyC': state.weatherIdx = (state.weatherIdx + 1) % WEATHER.length; toast('Clima: ' + WEATHER[state.weatherIdx].name); break;
+    case 'KeyP': state.paused = !state.paused; toast(state.paused ? 'Hora fixa' : 'Tempo correndo'); break;
+    case 'KeyH': state.hud = !state.hud; $('hud').classList.toggle('on', state.hud); break;
+    case 'KeyF': state.perf = !state.perf; $('perf').style.display = state.perf ? 'block' : 'none'; break;
+  }
+  if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+document.addEventListener('mousemove', (e) => {
+  if (!locked) return;
+  yawInput -= e.movementX * 0.0022; pitchInput -= e.movementY * 0.0022;
+});
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  $('card').classList.toggle('hide', locked || !renderer);
+  if (!locked && renderer) { $('go').hidden = false; $('go').textContent = 'Continuar'; $('keys').hidden = false; }
+});
+function startWalk() { canvas.requestPointerLock?.(); canvas.focus(); }
+$('go').addEventListener('click', startWalk);
+canvas.addEventListener('click', () => { if (renderer && !locked) startWalk(); });
+addEventListener('resize', () => renderer?.resize());
+
+// ---------- Câmera de bancada (para capturas e testes) ----------
+const AUTO = params.has('auto');       // caminhada automática pela trilha (testes de desempenho)
+let autoIdx = 0;
+
+function applyPose() {
+  // ?pose=x,z,yawGraus,pitchGraus
+  const p = params.get('pose');
+  if (!p) return;
+  const [x, z, yaw, pitch] = p.split(',').map(Number);
+  walker.x = x; walker.z = z; walker.yaw = yaw * Math.PI / 180; walker.pitch = pitch * Math.PI / 180;
+  walker.groundY = heightAt(terrain.data, x, z);
+}
+
+function steerAuto(w, dt) {
+  // Persegue um ponto 14 m à frente na trilha e olha levemente em volta.
+  const t = terrain.trail;
+  let best = autoIdx, bd = 1e9;
+  for (let i = Math.max(0, autoIdx - 30); i < Math.min(t.len, autoIdx + 60); i++) {
+    const d = Math.hypot(t.x[i] - w.x, t.z[i] - w.z); if (d < bd) { bd = d; best = i; }
+  }
+  autoIdx = best;
+  const k = Math.min(t.len - 1, best + 14);
+  const dx = t.x[k] - w.x, dz = t.z[k] - w.z;
+  const want = Math.atan2(-dx, -dz);
+  let da = want - w.yaw; da = Math.atan2(Math.sin(da), Math.cos(da));
+  w.yaw += da * Math.min(1, dt * 2.5);
+  w.pitch = -0.04 + Math.sin(w.stepCount * 0.05 + performance.now() * 0.0003) * 0.1;
+}
+
+// ---------- Laço principal ----------
+const frameLog = new Float32Array(1 << 16); let frameN = 0; let recording = false;
+let last = 0, hudT = 0, adaptT = 0, avgDt = 1 / 60, perfT = 0;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!renderer) return;
+  const dtMs = last ? now - last : 16.7; last = now;
+  const dt = Math.min(dtMs / 1000, 0.05);
+  if (recording && frameN < frameLog.length) frameLog[frameN++] = dtMs;
+  avgDt += (dt - avgDt) * 0.05;
+
+  // Hora do dia.
+  if (locked || AUTO) {
+    let rate = state.paused ? 0 : state.timeFlow;
+    if (keys.has('BracketRight') || keys.has('Period')) rate += 0.6;
+    if (keys.has('BracketLeft') || keys.has('Comma')) rate -= 0.6;
+    state.hour = (state.hour + rate * dt + 24) % 24;
+  }
+  // Clima: aproxima suavemente do preset escolhido.
+  const wt = WEATHER[state.weatherIdx], k = 1 - Math.exp(-dt / 2.5);
+  weather.cloud += (wt.cloud - weather.cloud) * k; weather.fog += (wt.fog - weather.fog) * k;
+  weather.snow += (wt.snow - weather.snow) * k; weather.wind += (wt.wind - weather.wind) * k;
+  computeSky(state.hour, weather.cloud, sky);
+
+  // Caminhada.
+  if (locked || AUTO) {
+    walker.yaw += yawInput; walker.pitch = Math.max(-1.45, Math.min(1.45, walker.pitch + pitchInput));
+    yawInput = 0; pitchInput = 0;
+    let fwd = 0, strafe = 0;
+    if (AUTO) { steerAuto(walker, dt); fwd = 1; }
+    else {
+      if (keys.has('KeyW') || keys.has('ArrowUp')) fwd += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) strafe += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) strafe -= 1;
+    }
+    updateWalker(walker, dt, fwd, strafe, keys.has('ShiftLeft') || keys.has('ShiftRight'));
+  } else {
+    updateWalker(walker, dt, 0, 0, false);     // parado: só assenta no chão
+  }
+
+  cam.ex = walker.eyeX; cam.ey = walker.eyeY; cam.ez = walker.eyeZ;
+  cam.yaw = walker.yaw; cam.pitch = walker.pitch; cam.roll = walker.roll; cam.pitchBob = walker.pitchBob;
+  cam.fovKick = walker.fovKick; cam.time = now / 1000;
+  renderer.frame(cam);
+
+  // Resolução dinâmica: mantém a fluidez trocando nitidez por velocidade quando necessário.
+  adaptT += dt;
+  if (adaptT > 2.5 && !params.has('fixed')) {
+    adaptT = 0;
+    const ms = avgDt * 1000, target = +(params.get('fps') || 60);
+    const budget = 1000 / target;
+    if (ms > budget * 1.1 && renderer.scale > 0.55) renderer.resize(Math.max(0.55, +(renderer.scale - 0.1).toFixed(2)));
+    else if (ms < budget * 0.78 && renderer.scale < 1) renderer.resize(Math.min(1, +(renderer.scale + 0.05).toFixed(2)));
+  }
+
+  // HUD a ~4 Hz.
+  hudT += dt;
+  if (hudT > 0.25) {
+    hudT = 0;
+    $('alt').textContent = Math.round(walker.groundY + EYE_HEIGHT);
+    const deg = ((-walker.yaw * 180 / Math.PI) % 360 + 360) % 360;
+    $('hdg').textContent = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(deg / 45) % 8] + ' ' + Math.round(deg) + '°';
+    const hh = Math.floor(state.hour), mm = Math.floor((state.hour - hh) * 60);
+    $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+    if (state.perf) {
+      $('perf').textContent = `${(1000 * avgDt).toFixed(1)} ms (${(1 / avgDt).toFixed(0)} fps)\nGPU ${renderer.gpuMsAvg.toFixed(2)} ms\nescala ${renderer.scale.toFixed(2)}  ${renderer.rw}×${renderer.rh}\nchunks ${renderer.drawStats.chunks}`;
+    }
+  }
+}
+
+// ---------- Boot ----------
+async function boot() {
+  try {
+    if (!navigator.gpu) throw new Error('Este navegador não expõe WebGPU (navigator.gpu ausente).');
+    setStatus('Esculpindo as montanhas…', 0.02);
+    terrain = await generateTerrain((p) => setStatus('Esculpindo as montanhas…', 0.05 + p * 0.75), () => new Promise((r) => setTimeout(r, 0)));
+    setStatus('Preparando a GPU…', 0.85);
+    renderer = await Renderer.create(canvas, terrain.data, { scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4) });
+    ground = { height: (x, z) => heightAt(terrain.data, x, z), normalY: (x, z) => normalYAt(terrain.data, x, z) };
+    const dx = TRAIL_CTRL[3][0] - START.x, dz = TRAIL_CTRL[3][1] - START.z;
+    walker = createWalker(ground, START.x, START.z, Math.atan2(-dx, -dz));
+    walker.pitch = 0.02;
+    applyPose();
+    for (let i = 0; i < 30; i++) updateWalker(walker, 1 / 60, 0, 0, false);
+    setStatus('Pronto.', 1);
+    $('hud').classList.add('on');
+    if (state.perf) $('perf').style.display = 'block';
+    requestAnimationFrame(frame);
+    if (AUTO || params.has('nostart')) {
+      $('card').classList.add('hide');
+    } else {
+      $('barWrap').hidden = true; $('go').hidden = false; $('keys').hidden = false;
+      setStatus('Clique para entrar na trilha.');
+    }
+    window.__walk = {
+      ready: true, renderer, walker, state, weather, cam,
+      startRecording() { frameN = 0; recording = true; renderer.gpuSamples.length = 0; renderer.recording = true; },
+      stopRecording() { recording = false; renderer.recording = false; return { frames: Array.from(frameLog.subarray(1, frameN)), gpu: renderer.gpuSamples.slice() }; },
+      setHour(h) { state.hour = h; state.timeFlow = 0; },
+      errors: renderer.errors,
+    };
+  } catch (e) { showError(e); window.__walkError = String(e && e.message || e); }
+}
+boot();

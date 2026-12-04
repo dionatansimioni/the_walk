@@ -7,6 +7,7 @@ import { clamp, lerp, smoothstep, erodedFbm, catmullRom } from './math.js';
 export const WORLD = 6144;          // lado do mundo, em metros
 export const HALF = WORLD / 2;
 export const N = 2048;              // texels por lado (≈3 m/texel)
+export const STRIDE = 4;            // floats por texel: [altura, trilha(0..1), floresta(0..1), distância à trilha/9 m (0..1)]
 export const CELL = WORLD / (N - 1);
 export const WATER_LEVEL = 1698;    // nível do lago, m acima do mar
 export const LAKE = { x: -1020, z: 1180, r: 250 };
@@ -102,22 +103,23 @@ export function buildTrail() {
 }
 
 /**
- * Gera o mapa de altura. Retorna {data: Float32Array(N*N*2) [altura, máscara da trilha], trail}.
+ * Gera o mapa de altura. Retorna {data: Float32Array(N*N*STRIDE), trail}.
  * `onProgress(0..1)` e `yieldFn` permitem manter a página responsiva durante a geração.
  */
 export async function generateTerrain(onProgress, yieldFn) {
-  const data = new Float32Array(N * N * 2);
+  const data = new Float32Array(N * N * STRIDE);
   const rowsPerChunk = 16;
   for (let j = 0; j < N; j++) {
     const z = (j / (N - 1) - 0.5) * WORLD;
     for (let i = 0; i < N; i++) {
       const x = (i / (N - 1) - 0.5) * WORLD;
-      data[(j * N + i) * 2] = baseHeight(x, z);
+      data[(j * N + i) * STRIDE] = baseHeight(x, z);
     }
     if (j % rowsPerChunk === 0 && yieldFn) { onProgress?.(0.9 * j / N); await yieldFn(); }
   }
   const trail = buildTrail();
   carveTrail(data, trail);
+  computeForest(data);
   onProgress?.(1);
   return { data, trail };
 }
@@ -127,7 +129,7 @@ export function carveTrail(data, trail) {
   carveCorridor(data, trail);
   const R = 9;                                   // raio de influência (m)
   const acc = new Float32Array(N * N), wsum = new Float32Array(N * N);
-  const blend = new Float32Array(N * N), mask = new Float32Array(N * N);
+  const blend = new Float32Array(N * N), mask = new Float32Array(N * N), dmin = new Float32Array(N * N).fill(R);
   const r = Math.ceil(R / CELL) + 1;
   for (let k = 0; k < trail.len; k++) {
     const px = (trail.x[k] / WORLD + 0.5) * (N - 1), pz = (trail.z[k] / WORLD + 0.5) * (N - 1);
@@ -139,14 +141,16 @@ export function carveTrail(data, trail) {
         const w = 1 - smoothstep(2.2, R, d);
         acc[idx] += w * trail.h[k]; wsum[idx] += w;
         if (w > blend[idx]) blend[idx] = w;
+        if (d < dmin[idx]) dmin[idx] = d;
         const m = 1 - smoothstep(1.2, 3.2, d);
         if (m > mask[idx]) mask[idx] = m;
       }
     }
   }
   for (let idx = 0; idx < N * N; idx++) {
-    if (wsum[idx] > 0) data[idx * 2] = lerp(data[idx * 2], acc[idx] / wsum[idx], blend[idx]);
-    data[idx * 2 + 1] = mask[idx];
+    if (wsum[idx] > 0) data[idx * STRIDE] = lerp(data[idx * STRIDE], acc[idx] / wsum[idx], blend[idx]);
+    data[idx * STRIDE + 1] = mask[idx];
+    data[idx * STRIDE + 3] = dmin[idx] / R;
   }
 }
 
@@ -173,29 +177,27 @@ function carveCorridor(data, trail) {
   for (let idx = 0; idx < N * N; idx++) {
     if (wsum[idx] === 0) continue;
     const w = 0.85 * (1 - smoothstep(6, R, near[idx]));
-    data[idx * 2] = lerp(data[idx * 2], acc[idx] / wsum[idx], w * w * (3 - 2 * w));
+    data[idx * STRIDE] = lerp(data[idx * STRIDE], acc[idx] / wsum[idx], w * w * (3 - 2 * w));
   }
 }
 
 // ---------- Consultas (usadas pela física e pela colocação de objetos) ----------
 
-/** Altura bilinear em (x,z), em metros. Fora do mundo, prende à borda. */
-export function heightAt(data, x, z) {
+/** Amostra bilinear do canal `c` do mapa em (x,z). */
+function sampleChannel(data, x, z, c) {
   const fx = clamp((x / WORLD + 0.5) * (N - 1), 0, N - 1.001);
   const fz = clamp((z / WORLD + 0.5) * (N - 1), 0, N - 1.001);
   const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j;
-  const a = (j * N + i) * 2, b = a + 2, c = a + N * 2, d = c + 2;
-  return lerp(lerp(data[a], data[b], tx), lerp(data[c], data[d], tx), tz);
+  const a = (j * N + i) * STRIDE + c, b = a + STRIDE, cc = a + N * STRIDE, d = cc + STRIDE;
+  return lerp(lerp(data[a], data[b], tx), lerp(data[cc], data[d], tx), tz);
 }
 
+/** Altura bilinear em (x,z), em metros. Fora do mundo, prende à borda. */
+export const heightAt = (data, x, z) => sampleChannel(data, x, z, 0);
 /** Máscara da trilha (0..1) em (x,z). */
-export function trailAt(data, x, z) {
-  const fx = clamp((x / WORLD + 0.5) * (N - 1), 0, N - 1.001);
-  const fz = clamp((z / WORLD + 0.5) * (N - 1), 0, N - 1.001);
-  const i = fx | 0, j = fz | 0, tx = fx - i, tz = fz - j;
-  const a = (j * N + i) * 2 + 1, b = a + 2, c = a + N * 2, d = c + 2;
-  return lerp(lerp(data[a], data[b], tx), lerp(data[c], data[d], tx), tz);
-}
+export const trailAt = (data, x, z) => sampleChannel(data, x, z, 1);
+/** Densidade de floresta (0..1) em (x,z). */
+export const forestAt = (data, x, z) => sampleChannel(data, x, z, 2);
 
 /** Componente Y da normal (1 = plano, 0 = vertical) por diferenças centrais. */
 export function normalYAt(data, x, z) {
@@ -203,4 +205,30 @@ export function normalYAt(data, x, z) {
   const dx = heightAt(data, x + e, z) - heightAt(data, x - e, z);
   const dz = heightAt(data, x, z + e) - heightAt(data, x, z - e);
   return (2 * e) / Math.hypot(dx, 2 * e, dz);
+}
+
+/**
+ * Densidade de floresta por texel: faixa de altitude (limite de árvores irregular),
+ * encosta suave, clareiras por ruído, afastada da trilha e da margem do lago.
+ * Usada para colocar pinheiros (CPU) e para escurecer o chão sob eles (shader).
+ */
+export function computeForest(data) {
+  for (let j = 0; j < N; j++) {
+    const z = (j / (N - 1) - 0.5) * WORLD;
+    for (let i = 0; i < N; i++) {
+      const x = (i / (N - 1) - 0.5) * WORLD;
+      const idx = (j * N + i) * STRIDE;
+      const h = data[idx];
+      const gx = data[idx + (i < N - 1 ? STRIDE : -STRIDE)] - h;
+      const gz = data[idx + (j < N - 1 ? N * STRIDE : -N * STRIDE)] - h;
+      const slope = Math.hypot(gx, gz) / CELL;           // ≈ tan(inclinação)
+      const line = 2230 + 140 * erodedFbm(x / 420 + 11, z / 420 - 4, 3, 21);
+      const band = 1 - smoothstep(line - 220, line, h);
+      const flat = 1 - smoothstep(0.45, 0.85, slope);
+      const clearing = smoothstep(-0.15, 0.2, erodedFbm(x / 260 + 70, z / 260 + 9, 4, 22) + 0.1);
+      const offTrail = smoothstep(0.35, 0.6, data[idx + 3]);   // ≥ ~3–5 m da trilha
+      const shore = smoothstep(WATER_LEVEL + 1.5, WATER_LEVEL + 5, h);
+      data[idx + 2] = band * flat * clearing * offTrail * shore;
+    }
+  }
 }

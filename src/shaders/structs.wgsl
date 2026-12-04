@@ -1,0 +1,16 @@
+// Uniformes globais compartilhados por todos os passes. Layout espelhado em gpu.js (GLOBALS_FLOATS).
+struct Globals {
+  viewProj: mat4x4f,
+  invViewProj: mat4x4f,
+  cam: vec4f,      // xyz posição da câmera, w tempo (s)
+  sun: vec4f,      // xyz direção PARA o sol, w elevação (rad)
+  sunCol: vec4f,   // rgb radiância do sol, w cobertura de nuvens
+  zenith: vec4f,   // rgb zênite, w densidade de névoa (clima)
+  horizon: vec4f,  // rgb horizonte, w neve (clima)
+  ambient: vec4f,  // rgb luz ambiente do céu, w noite 0..1
+  ground: vec4f,   // rgb luz refletida do chão, w vento 0..1
+  screen: vec4f,   // largura, altura, 1/largura, 1/altura (px de render)
+  world: vec4f,    // WORLD, N, CELL, nível da água
+  misc: vec4f,     // exposição, alpenglow, escala de sombras, qualidade
+  planes: array<vec4f, 6>,
+}

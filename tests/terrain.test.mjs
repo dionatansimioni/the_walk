@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateTerrain, heightAt, trailAt, normalYAt, N, WORLD, HALF, WATER_LEVEL, START, TRAIL_CTRL } from '../src/terrain.js';
+import { STRIDE, forestAt, generateTerrain, heightAt, trailAt, normalYAt, N, WORLD, HALF, WATER_LEVEL, START, TRAIL_CTRL } from '../src/terrain.js';
 
 const { data, trail } = await generateTerrain();
 
 test('mapa tem o tamanho certo e valores finitos', () => {
-  assert.equal(data.length, N * N * 2);
+  assert.equal(data.length, N * N * STRIDE);
   let bad = 0;
   for (let i = 0; i < data.length; i += 997) if (!Number.isFinite(data[i])) bad++;
   assert.equal(bad, 0);
@@ -18,7 +18,7 @@ test('geração é determinística', async () => {
 
 test('altitudes realistas (cumes ≤ ~4500 m, vale ≥ lago)', () => {
   let mn = 1e9, mx = -1e9;
-  for (let i = 0; i < N * N; i++) { const h = data[i * 2]; if (h < mn) mn = h; if (h > mx) mx = h; }
+  for (let i = 0; i < N * N; i++) { const h = data[i * STRIDE]; if (h < mn) mn = h; if (h > mx) mx = h; }
   assert.ok(mx < 4600 && mx > 3500, `max ${mx}`);
   assert.ok(mn > 1500, `min ${mn}`);
 });
@@ -65,4 +65,17 @@ test('normalYAt em (0..1], e heightAt é contínuo', () => {
     assert.ok(n > 0 && n <= 1);
     assert.ok(Math.abs(heightAt(data, x, z) - heightAt(data, x + 0.01, z)) < 0.2);
   }
+});
+
+test('floresta: existe no vale, some acima do limite das árvores e perto da trilha', () => {
+  let low = 0, high = 0, n = 0;
+  for (let i = 0; i < 4000; i++) {
+    const x = ((i * 53.7) % 4000) - 2000, z = ((i * 31.1) % 4000) - 2000;
+    const h = heightAt(data, x, z), f = forestAt(data, x, z);
+    assert.ok(f >= 0 && f <= 1);
+    if (h < 2000) { low += f; n++; } else if (h > 2650) high += f;
+  }
+  assert.ok(low / n > 0.05, 'sem floresta nos vales');
+  assert.equal(high, 0);
+  for (let k = 0; k < trail.len; k += 40) assert.ok(forestAt(data, trail.x[k], trail.z[k]) < 0.15, 'árvore na trilha');
 });
