@@ -61,7 +61,7 @@ fn fs(i: VOut) -> @location(0) vec4f {
 
   let sunD = G.sun.xyz;
   let ndl = max(dot(n, sunD), 0.0);
-  let direct = G.sunCol.rgb * ndl * a.z;
+  let direct = G.sunCol.rgb * ndl * a.z * sunShadow(wp, n);
   let sky = mix(G.ground.rgb, G.ambient.rgb, clamp(n.y * 0.5 + 0.5, 0.0, 1.0)) * (0.30 + 0.70 * a.w);
   var col = m.alb * (direct + sky * 1.7);
 

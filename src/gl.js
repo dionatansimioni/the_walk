@@ -8,8 +8,12 @@ import { ChunkSet, makeChunkMesh, LOD_CELLS } from './chunks.js';
 import { perspectiveRevInf, viewFromEuler, mul, invert, frustumPlanes, sphereVisible } from './mat4.js';
 import { bakeGradients, LowBake, LOW } from './cpubake.js';
 import { GrassGen, TUFT_FLOATS } from './grassgen.js';
+import { cascade, CASCADES } from './shadow.js';
 
-const GLOBALS_FLOATS = 100;
+// O modo de compatibilidade usa mapas de sombra menores (memória e preenchimento).
+const GL_SHADOW_SIZE = [2048, 2048];
+
+const GLOBALS_FLOATS = 136;
 const NEAR = 0.15;
 const SHADOW_ROWS_PER_FRAME = 2;
 
@@ -34,7 +38,7 @@ function program(gl, label, vs, fs) {
   const bi = gl.getUniformBlockIndex(p, 'Globals');
   if (bi !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, bi, 0);
   gl.useProgram(p);
-  for (const [n, u] of [['uTerr', 0], ['uAux', 1], ['uLow', 2], ['uHdr', 3], ['uAlb', 4], ['uDet', 5]]) { const loc = gl.getUniformLocation(p, n); if (loc) gl.uniform1i(loc, u); }
+  for (const [n, u] of [['uTerr', 0], ['uAux', 1], ['uLow', 2], ['uHdr', 3], ['uAlb', 4], ['uDet', 5], ['uSh0', 6], ['uSh1', 7]]) { const loc = gl.getUniformLocation(p, n); if (loc) gl.uniform1i(loc, u); }
   return p;
 }
 
@@ -63,6 +67,7 @@ class GLModelSet {
     }
     gl.bindVertexArray(null);
     if (dynamic) this.counts[0] = this.n;
+    this.cast = !!this.n && !/^(birds|butterflies|ferns|shrubs|flowers)/.test(name);
   }
   update(arr) {
     if (!this.n) return;
@@ -132,12 +137,31 @@ export class GLRenderer {
     this.pSky = program(gl, 'sky', S.FULLSCREEN_VS('-1.0'), S.SKY_FS);
     this.pWater = program(gl, 'water', S.WATER_VS, S.WATER_FS);
     this.pModel = program(gl, 'model', S.MODEL_VS, S.MODEL_FS);
+    this.pShadow = program(gl, 'sombra', S.MODEL_VS, S.SHADOW_FS);
     this.pGrass = program(gl, 'grass', S.GRASS_VS, S.GRASS_FS);
     this.pPost = program(gl, 'post', S.FULLSCREEN_VS('0.0'), S.POST_FS);
 
     // Uniformes globais.
     this.ubo = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
     gl.bufferData(gl.UNIFORM_BUFFER, GLOBALS_FLOATS * 4, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
+
+    // Sombras do sol: depth com comparação por hardware (PCF bilinear) + UBO próprio por cascata.
+    this.shTex = []; this.shFbo = []; this.shUbo = []; this.shG = []; this.cas = null;
+    CASCADES.forEach((k, i) => {
+      const size = GL_SHADOW_SIZE[i];
+      gl.activeTexture(gl.TEXTURE6 + i); const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, size, size);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+      const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0);
+      gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Framebuffer de sombra incompleto');
+      const u = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, u); gl.bufferData(gl.UNIFORM_BUFFER, GLOBALS_FLOATS * 4, gl.DYNAMIC_DRAW);
+      this.shTex.push(t); this.shFbo.push(f); this.shUbo.push(u); this.shG.push(new Float32Array(GLOBALS_FLOATS));
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
     // Texturas do relevo.
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -266,7 +290,22 @@ export class GLRenderer {
     g[68] = sky.exposure; g[69] = sky.alpenglow; g[70] = LOW; g[71] = 1;
     g.set(this.planes, 72);
     g[96] = LAKE.x; g[97] = LAKE.z; g[98] = LAKE.r; g[99] = 0;
+    const sunUp = sky.sunDir[1] > 0.03 && !this.off.has('shadows');
+    g[132] = CASCADES[0].half; g[133] = CASCADES[1].half; g[134] = sunUp ? 1 : 0; g[135] = 0;
+    this.cas = null;
+    if (sunUp) {
+      const fx = this.basis[6], fz = this.basis[8];
+      this.cas = CASCADES.map((k, i) => {
+        const reach = k.half * 0.55, c = cascade([s.ex + fx * reach, s.ey, s.ez + fz * reach], sky.sunDir, { ...k, size: GL_SHADOW_SIZE[i] });
+        g.set(c.m, 100 + 16 * i); return c;
+      });
+    }
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, g);
+    if (this.cas) this.cas.forEach((c, i) => {
+      const gc = this.shG[i]; gc.set(g); gc.set(c.m, 0); gc.set(c.planes, 72);
+      for (let k = 0; k < 4; k++) gc[k * 4 + 2] = 2 * c.m[k * 4 + 2] - c.m[k * 4 + 3];     // z de [0,1] para o clip do GL [-1,1]
+      gl.bindBuffer(gl.UNIFORM_BUFFER, this.shUbo[i]); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, gc);
+    });
 
     // Sombra do relevo (CPU, em faixas): o 1º ciclo é feito inteiro de uma vez.
     const sd = sky.sunDir, sb = this.sunBaked, lb = this.low;
@@ -284,6 +323,21 @@ export class GLRenderer {
       if (counts[l]) { gl.bindBuffer(gl.ARRAY_BUFFER, this.lodVao[l].inst); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.chunks.instances[l], 0, counts[l] * 4); }
     }
     this.drawStats.chunks = total;
+
+    // Passes de sombra (culling na CPU contra a caixa da luz, uma vez por cascata).
+    if (this.cas && !this.off.has('trees')) {
+      gl.useProgram(this.pShadow); gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2.0, 2.0);
+      this.cas.forEach((c, i) => {
+        gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.shUbo[i]);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFbo[i]); gl.viewport(0, 0, GL_SHADOW_SIZE[i], GL_SHADOW_SIZE[i]);
+        gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
+        for (const m of this.sets) if (m.cast) { m.cull(s.ex, s.ey, s.ez, c.planes); m.draw(); }
+      });
+      gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
+    } else if (this.cas) {
+      this.cas.forEach((c, i) => { gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFbo[i]); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT); });
+    }
 
     // Modelos (culling na CPU) e grama.
     if (!this.off.has('trees')) for (const m of this.sets) m.cull(s.ex, s.ey, s.ez, this.planes);

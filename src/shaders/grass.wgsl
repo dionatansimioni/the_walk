@@ -155,9 +155,10 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let V = normalize(G.cam.xyz - wp);
   let sunD = G.sun.xyz;
   let ndl = max(dot(n, sunD), 0.0) * 0.8 + 0.2 * max(dot(-n, sunD), 0.0);
-  let direct = G.sunCol.rgb * ndl * a.z;
+  let sh = sunShadow(wp, n);
+  let direct = G.sunCol.rgb * ndl * a.z * sh;
   // Translucência: o sol atravessa a folha quando estamos contra a luz.
-  let back = pow(max(dot(-V, sunD), 0.0), 3.0) * a.z;
+  let back = pow(max(dot(-V, sunD), 0.0), 3.0) * a.z * sh;
   let trans = G.sunCol.rgb * base * back * 0.9;
   let sky = mix(G.ground.rgb, G.ambient.rgb, 0.65) * (0.35 + 0.65 * a.w);
   var col = base * (direct + sky * 1.7) + trans;

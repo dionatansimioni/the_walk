@@ -1,16 +1,39 @@
 // Shaders GLSL ES 3.00 do modo de compatibilidade (WebGL2). Espelham os WGSL de src/shaders/,
 // com o material do terreno simplificado e sem raymarch de reflexo caro.
 export const HEAD = `#version 300 es
-precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
+precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray; precision highp sampler2DShadow;
 layout(std140) uniform Globals {
   mat4 viewProj; mat4 invViewProj;
   vec4 cam; vec4 sun; vec4 sunCol; vec4 zenith; vec4 horizon; vec4 ambient; vec4 ground; vec4 screen; vec4 world; vec4 misc;
   vec4 planes[6]; vec4 lake;
+  mat4 shadowVP0; mat4 shadowVP1; vec4 shadowInfo;
 } G;
-uniform sampler2D uTerr; uniform sampler2D uAux; uniform sampler2D uLow; uniform sampler2D uAlb; uniform sampler2DArray uDet;
+uniform sampler2D uTerr; uniform sampler2D uAux; uniform sampler2D uLow; uniform sampler2D uAlb; uniform sampler2DArray uDet; uniform sampler2DShadow uSh0; uniform sampler2DShadow uSh1;
 `;
 
 export const FUNCS = `
+// Sombras do sol em cascata. R0/R1 = toward+back de CASCADES (src/shadow.js).
+const float SH_R0=280.0, SH_R1=580.0;
+float pcf0(vec4 c,float bias){ vec2 uv=c.xy*0.5+0.5; float t=1.25/float(textureSize(uSh0,0).x); float s=0.0;
+  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) s+=texture(uSh0,vec3(uv+vec2(float(i),float(j))*t,c.z-bias)); return s/9.0; }
+float pcf1(vec4 c,float bias){ vec2 uv=c.xy*0.5+0.5; float t=1.25/float(textureSize(uSh1,0).x); float s=0.0;
+  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) s+=texture(uSh1,vec3(uv+vec2(float(i),float(j))*t,c.z-bias)); return s/9.0; }
+float sunShadow(vec3 wp, vec3 n){
+  if(G.shadowInfo.z<0.5) return 1.0;
+  float ndl=clamp(dot(n,G.sun.xyz),0.0,1.0), slope=sqrt(1.0-ndl*ndl)/max(ndl,0.15);
+  vec4 c0=G.shadowVP0*vec4(wp+n*(2.0*G.shadowInfo.x/float(textureSize(uSh0,0).x))*2.0,1.0);
+  float e0=max(abs(c0.x),abs(c0.y));
+  float w0=1.0-smoothstep(0.72,0.95,e0); if(c0.z<=0.0||c0.z>=1.0) w0=0.0;
+  float s0=1.0; if(w0>0.0) s0=pcf0(c0,(0.05+0.10*min(slope,3.0))/SH_R0);
+  float s1=1.0;
+  if(w0<1.0){
+    vec4 c1=G.shadowVP1*vec4(wp+n*(2.0*G.shadowInfo.y/float(textureSize(uSh1,0).x))*2.0,1.0);
+    float e1=max(abs(c1.x),abs(c1.y));
+    float w1=(1.0-smoothstep(0.8,0.97,e1))*((c1.z>0.0&&c1.z<1.0)?1.0:0.0);
+    if(w1>0.0) s1=mix(1.0,pcf1(c1,(0.12+0.2*min(slope,3.0))/SH_R1),w1);
+  }
+  return mix(s1,s0,w0);
+}
 float hash21(vec2 p){ vec2 q=fract(p*vec2(0.1031,0.1030)); q+=dot(q,q.yx+33.33); return fract((q.x+q.y)*q.x); }
 float hash11(float x){ float p=fract(x*0.1031); p*=p+33.33; p*=p+p; return fract(p); }
 uvec2 pcg2d(uvec2 v){ uvec2 x=v*1664525u+1013904223u; x.x+=x.y*1664525u; x.y+=x.x*1664525u; x^=x>>16u; x.x+=x.y*1664525u; x.y+=x.x*1664525u; x^=x>>16u; return x; }
@@ -161,7 +184,7 @@ void main(){
   }
   m.alb*=mix(1.0,0.62+0.75*rk,m.rock);
   float ndl=max(dot(n,G.sun.xyz),0.0);
-  vec3 direct=G.sunCol.rgb*ndl*a.z;
+  vec3 direct=G.sunCol.rgb*ndl*a.z*sunShadow(wp,n);
   vec3 sky=mix(G.ground.rgb,G.ambient.rgb,clamp(n.y*0.5+0.5,0.0,1.0))*(0.30+0.70*a.w);
   vec3 col=m.alb*(direct+sky*1.7);
   col+=m.snow*m.alb*G.ambient.rgb*0.5;
@@ -297,9 +320,10 @@ void main(){
   if(vCls>0.5){ float dd=distance(G.cam.xyz,vWp);
     if(vCls<1.5) base*=detailTri(4,vWp,n,1.3,dd); else if(vCls<2.5) base*=detailTri(2,vWp,n,1.6,dd); else base*=detailTri(5,vWp,n,1.1,dd); }
   vec3 sunD=G.sun.xyz; float ndl=max(dot(n,sunD),0.0), wrap=max(dot(n,sunD)*0.5+0.5,0.0);
-  vec3 direct=G.sunCol.rgb*mix(ndl,wrap*wrap,0.35)*a.z;
+  float sh=sunShadow(vWp,n);
+  vec3 direct=G.sunCol.rgb*mix(ndl,wrap*wrap,0.35)*a.z*sh;
   vec3 sky=mix(G.ground.rgb,G.ambient.rgb,clamp(n.y*0.5+0.5,0.0,1.0))*(0.30+0.70*a.w);
-  float back=pow(max(dot(-V,sunD),0.0),4.0)*a.z;
+  float back=pow(max(dot(-V,sunD),0.0),4.0)*a.z*sh;
   vec3 col=base*(direct+sky*1.7)+base*G.sunCol.rgb*back*0.35;
   oCol=vec4(applyFog(col,vWp),1.0);
 }`;
@@ -375,8 +399,9 @@ void main(){
   vec4 a=auxFull(vWp.xz);
   vec3 n=normalize(mix(terrainNormal(a),vNrm,0.55)); vec3 V=normalize(G.cam.xyz-vWp); vec3 sunD=G.sun.xyz;
   float ndl=max(dot(n,sunD),0.0)*0.8+0.2*max(dot(-n,sunD),0.0);
-  vec3 direct=G.sunCol.rgb*ndl*a.z;
-  float back=pow(max(dot(-V,sunD),0.0),3.0)*a.z;
+  float sh=sunShadow(vWp,n);
+  vec3 direct=G.sunCol.rgb*ndl*a.z*sh;
+  float back=pow(max(dot(-V,sunD),0.0),3.0)*a.z*sh;
   vec3 trans=G.sunCol.rgb*base*back*0.9;
   vec3 sky=mix(G.ground.rgb,G.ambient.rgb,0.65)*(0.35+0.65*a.w);
   vec3 col=base*(direct+sky*1.7)+trans;
@@ -390,6 +415,7 @@ layout(std140) uniform Globals {
   mat4 viewProj; mat4 invViewProj;
   vec4 cam; vec4 sun; vec4 sunCol; vec4 zenith; vec4 horizon; vec4 ambient; vec4 ground; vec4 screen; vec4 world; vec4 misc;
   vec4 planes[6]; vec4 lake;
+  mat4 shadowVP0; mat4 shadowVP1; vec4 shadowInfo;
 } G;
 uniform sampler2D uHdr;
 in vec2 vNdc; out vec4 oCol;
@@ -408,3 +434,5 @@ void main(){
   float dn=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+G.cam.w)*43758.5453)-0.5;
   oCol=vec4(t+dn/255.0,1.0);
 }`;
+
+export const SHADOW_FS = `#version 300 es\nprecision highp float; void main(){}`;

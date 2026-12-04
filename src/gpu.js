@@ -10,6 +10,8 @@ import SKY from './shaders/sky.wgsl';
 import POST from './shaders/post.wgsl';
 import GRASS from './shaders/grass.wgsl';
 import MODEL from './shaders/model.wgsl';
+import SHADOW from './shaders/shadow.wgsl';
+import { cascade, CASCADES } from './shadow.js';
 import WATER from './shaders/water.wgsl';
 import { VERT_FLOATS } from './mesh.js';
 import BAKE from './shaders/bake.wgsl';
@@ -17,13 +19,13 @@ import { WORLD, N, CELL, WATER_LEVEL, LAKE } from './terrain.js';
 import { ChunkSet, makeChunkMesh, LOD_CELLS, CHUNKS } from './chunks.js';
 import { perspectiveRevInf, viewFromEuler, mul, invert, frustumPlanes } from './mat4.js';
 
-export const GLOBALS_FLOATS = 100;
+export const GLOBALS_FLOATS = 136;
 const COLOR_FMT = 'rgba16float';
 const DEPTH_FMT = 'depth32float';
 const NEAR = 0.15;
 const SHADOW_ROWS_PER_FRAME = 128;
 
-const RENDER_PRELUDE = STRUCTS + BIND_RENDER + FUNCS;
+const RENDER_PRELUDE = STRUCTS + BIND_RENDER + FUNCS + SHADOW;
 const BAKE_PRELUDE = STRUCTS + BIND_BAKE + FUNCS;
 
 /** Conjunto de instâncias de um modelo com até 3 LODs; culling e desenho indireto na GPU. */
@@ -58,6 +60,38 @@ class ModelSet {
       { binding: 4, resource: { buffer: this.vis[2] } }, { binding: 5, resource: { buffer: this.args } }] });
     this.bgDraw = [0, 1, 2].map((i) => d.createBindGroup({ layout: r.bglModelR, entries: [
       { binding: 0, resource: { buffer: this.inst } }, { binding: 1, resource: { buffer: this.vis[i] } }] }));
+    // Sombras: lista de visíveis própria por cascata (culling contra a caixa da luz).
+    this.cast = !!this.n && !/^(birds|butterflies|ferns|shrubs|flowers)/.test(name);
+    if (this.cast && !dynamic) {
+      this.sh = CASCADES.map(() => {
+        const vis = [0, 1, 2].map((i) => d.createBuffer({ label: `${name}-svis${i}`, size: Math.max(16, (i < this.lods ? this.n : 1) * 4), usage: U.STORAGE | U.COPY_DST }));
+        const args = d.createBuffer({ label: name + '-sargs', size: 48, usage: U.STORAGE | U.INDIRECT | U.COPY_DST });
+        return {
+          vis, args,
+          bgCull: d.createBindGroup({ layout: r.bglCull, entries: [
+            { binding: 0, resource: { buffer: this.ub } }, { binding: 1, resource: { buffer: this.inst } },
+            { binding: 2, resource: { buffer: vis[0] } }, { binding: 3, resource: { buffer: vis[1] } },
+            { binding: 4, resource: { buffer: vis[2] } }, { binding: 5, resource: { buffer: args } }] }),
+          bgDraw: [0, 1, 2].map((i) => d.createBindGroup({ layout: r.bglModelR, entries: [
+            { binding: 0, resource: { buffer: this.inst } }, { binding: 1, resource: { buffer: vis[i] } }] })),
+        };
+      });
+    }
+  }
+  cullShadow(enc, c) {
+    if (!this.sh) return;
+    this.r.device.queue.writeBuffer(this.sh[c].args, 0, this.argsInit);
+    const p = enc.beginComputePass();
+    p.setPipeline(this.r.cullPipeS); p.setBindGroup(0, this.r.bgShadowG[c]); p.setBindGroup(1, this.sh[c].bgCull);
+    p.dispatchWorkgroups(Math.ceil(this.n / 64)); p.end();
+  }
+  drawShadow(pass, c) {
+    if (!this.cast) return;
+    if (this.dynamic) { pass.setBindGroup(1, this.bgDraw[0]); pass.setVertexBuffer(0, this.vb[0]); pass.draw(this.vcount, this.n); return; }
+    for (let l = 0; l < this.lods; l++) {
+      pass.setBindGroup(1, this.sh[c].bgDraw[l]); pass.setVertexBuffer(0, this.vb[l]);
+      pass.drawIndirect(this.sh[c].args, l * 16);
+    }
   }
   /** Atualiza as instâncias de um conjunto dinâmico (sem alocar: usa a região exata do array). */
   update(arr) { if (this.n) this.r.device.queue.writeBuffer(this.inst, 0, arr.buffer, arr.byteOffset, this.n * 32); }
@@ -156,6 +190,14 @@ export class Renderer {
     det.forEach((chain, l) => chain.forEach((bm, m) => d.queue.copyExternalImageToTexture({ source: bm }, { texture: this.detailTex, mipLevel: m, origin: [0, 0, l] }, [bm.width, bm.height])));
     this.detailSampler = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 8 });
 
+    // Mapas de sombra do sol (profundidade) e globais próprios de cada cascata (matriz da luz + planos de culling).
+    this.shadowTex = CASCADES.map((k) => d.createTexture({ label: 'sombra-sol', size: [k.size, k.size], format: DEPTH_FMT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING }));
+    this.shadowViews = this.shadowTex.map((t) => t.createView());
+    this.shadowSampler = d.createSampler({ compare: 'less-equal', magFilter: 'linear', minFilter: 'linear' });
+    this.globalsBufS = CASCADES.map(() => d.createBuffer({ label: 'globais-sombra', size: GLOBALS_FLOATS * 4, usage: U.UNIFORM | U.COPY_DST }));
+    this.globalsS = CASCADES.map(() => new Float32Array(GLOBALS_FLOATS));
+    this.cas = null;
+
     // ---- Layouts ----
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE;
     this.bglRender = d.createBindGroupLayout({ entries: [
@@ -166,7 +208,12 @@ export class Renderer {
       { binding: 4, visibility: V | F | C, sampler: { type: 'filtering' } },
       { binding: 5, visibility: V | F | C, texture: { sampleType: 'float', viewDimension: '2d-array' } },
       { binding: 6, visibility: V | F | C, sampler: { type: 'filtering' } },
+      { binding: 7, visibility: V | F | C, texture: { sampleType: 'depth' } },
+      { binding: 8, visibility: V | F | C, texture: { sampleType: 'depth' } },
+      { binding: 9, visibility: V | F | C, sampler: { type: 'comparison' } },
     ] });
+    this.bglShadowG = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: V | C, buffer: { type: 'uniform' } }] });
+    this.bgShadowG = this.globalsBufS.map((b) => d.createBindGroup({ layout: this.bglShadowG, entries: [{ binding: 0, resource: { buffer: b } }] }));
     this.bglBake = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: C, buffer: { type: 'uniform' } },
       { binding: 1, visibility: C, buffer: { type: 'read-only-storage' } },
@@ -181,6 +228,9 @@ export class Renderer {
       { binding: 4, resource: this.albedoSampler },
       { binding: 5, resource: this.detailTex.createView({ dimension: '2d-array' }) },
       { binding: 6, resource: this.detailSampler },
+      { binding: 7, resource: this.shadowViews[0] },
+      { binding: 8, resource: this.shadowViews[1] },
+      { binding: 9, resource: this.shadowSampler },
     ] });
     this.bgBake = d.createBindGroup({ layout: this.bglBake, entries: [
       { binding: 0, resource: { buffer: this.globalsBuf } },
@@ -270,6 +320,16 @@ export class Renderer {
     const modelMod = await this.module('model', RENDER_PRELUDE + MATERIAL + MODEL);
     this.cullPipe = d.createComputePipeline({ label: 'cull', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglRender, this.bglCull] }),
       compute: { module: modelMod, entryPoint: 'cull' } });
+    this.cullPipeS = d.createComputePipeline({ label: 'cull-sombra', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglShadowG, this.bglCull] }),
+      compute: { module: modelMod, entryPoint: 'cull' } });
+    this.shadowPipe = d.createRenderPipeline({
+      label: 'sombra', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglShadowG, this.bglModelR] }),
+      vertex: { module: modelMod, entryPoint: 'vs', buffers: [{ arrayStride: VERT_FLOATS * 4, attributes: [
+        { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
+        { shaderLocation: 2, offset: 24, format: 'float32x3' }, { shaderLocation: 3, offset: 36, format: 'float32' }] }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: DEPTH_FMT, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2.0 },
+    });
     this.modelPipe = d.createRenderPipeline({
       label: 'model', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglRender, this.bglModelR] }),
       vertex: { module: modelMod, entryPoint: 'vs', buffers: [{ arrayStride: VERT_FLOATS * 4, attributes: [
@@ -402,7 +462,22 @@ export class Renderer {
     g[68] = sky.exposure; g[69] = sky.alpenglow; g[70] = 1; g[71] = 1;
     g.set(this.planes, 72);
     g[96] = LAKE.x; g[97] = LAKE.z; g[98] = LAKE.r; g[99] = 0;
+    // Sombras do sol: cascatas centradas à frente da câmera (só com o sol acima do horizonte).
+    const sunUp = sky.sunDir[1] > 0.03 && !this.off.has('shadows');
+    g[132] = CASCADES[0].half; g[133] = CASCADES[1].half; g[134] = sunUp ? 1 : 0; g[135] = 0;
+    this.cas = null;
+    if (sunUp) {
+      const fx = this.basis[6], fz = this.basis[8];
+      this.cas = CASCADES.map((k, i) => {
+        const reach = k.half * 0.55, c = cascade([s.ex + fx * reach, s.ey, s.ez + fz * reach], sky.sunDir, k);
+        g.set(c.m, 100 + 16 * i); return c;
+      });
+    }
     d.queue.writeBuffer(this.globalsBuf, 0, g);
+    if (this.cas) this.cas.forEach((c, i) => {
+      const gc = this.globalsS[i]; gc.set(g); gc.set(c.m, 0); gc.set(c.planes, 72);
+      d.queue.writeBuffer(this.globalsBufS[i], 0, gc);
+    });
 
     // Terreno: seleção de chunks e upload das instâncias.
     const counts = this.chunks.select(s.ex, s.ey, s.ez, this.planes);
@@ -440,6 +515,17 @@ export class Renderer {
     }
 
     for (const m of this.sets) m.cull(enc);
+    if (this.cas && !this.off.has('trees')) {
+      this.cas.forEach((c, i) => {
+        for (const m of this.sets) m.cullShadow(enc, i);
+        const sp = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: this.shadowViews[i], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } });
+        sp.setPipeline(this.shadowPipe); sp.setBindGroup(0, this.bgShadowG[i]);
+        for (const m of this.sets) m.drawShadow(sp, i);
+        sp.end();
+      });
+    } else if (this.cas) {      // sem objetos: limpa os mapas (tudo iluminado)
+      this.cas.forEach((c, i) => enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: this.shadowViews[i], depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' } }).end());
+    }
 
     // Passe principal (HDR, MSAA).
     const rp = enc.beginRenderPass(this.mainPass);

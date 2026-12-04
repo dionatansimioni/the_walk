@@ -14,4 +14,7 @@ struct Globals {
   misc: vec4f,     // exposição, alpenglow, escala de sombras, qualidade
   planes: array<vec4f, 6>,
   lake: vec4f,     // x, z do centro do lago, raio (m), 0
+  shadowVP0: mat4x4f,   // sombras do sol: cascata próxima
+  shadowVP1: mat4x4f,   // cascata distante
+  shadowInfo: vec4f,    // meia-largura 0, meia-largura 1, ligado (0/1), 0
 }
