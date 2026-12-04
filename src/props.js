@@ -124,7 +124,7 @@ export function placeForest(data, exclusions, rgb = null) {
     // Chão da mata (independente das árvores): troncos caídos, tocos, rochas musgosas e almofadas de musgo.
     if (f > 0.25 && y > 1650 && y < 2450 && Math.abs(x) < HALF * 0.95 && Math.abs(z) < HALF * 0.95 && trailDistAt(data, x, z) > 4.5 && !inExcl(exclusions, x, z) && !nearLake(x, z, 4) && waterDepthAt(data, x, z) === 0) {
       const ny = normalYAt(data, x, z), q = r(), ang = r() * 6.283, sc = 0.8 + 0.5 * r(), fx = x + (r() - 0.5) * CELLM, fz = z + (r() - 0.5) * CELLM, fy = heightAt(data, fx, fz);
-      if (ny > 0.8 && q < 0.012) logs.add(fx, fy - 0.05, fz, sc, ang, r(), 0, 1);
+      if (ny > 0.88 && q < 0.012) logs.add(fx, fy - 0.12, fz, sc, ang, r(), 0, 1);
       else if (ny > 0.75 && q < 0.03) stumps.add(fx, fy - 0.12, fz, sc, ang, r(), 0, 0.9 + 0.3 * r());
       else if (ny > 0.6 && q < 0.05) boulders[q < 0.04 ? 0 : 1].add(fx, fy - 0.25 * sc, fz, 0.5 + 1.1 * r() * r() + 0.3 * sc, ang, r(), 0, 0.7 + 0.5 * r());
       else if (q < 0.11) moss.add(fx, fy - 0.01, fz, 0.8 + 1.2 * r(), ang, r(), 0, 0.8 + 0.5 * r());

@@ -2,3 +2,4 @@ Texturas: ambientCG.com (Grass004, Gravel023, Rock030, Ground037, Wood049) — l
 Bark012 também (CC0).
 Ramilhetes de abeto (twigs.jpg): recorte da textura 'fir_sapling_medium' da Poly Haven (https://polyhaven.com/a/fir_sapling_medium), CC0.
 Samambaia: Poly Haven fern_02, CC0 (malha reduzida em assets/models/fern*.bin; textura assets/tex/fern.png com alfa).
+Rochedo e tronco caído: Poly Haven boulder_01 e dead_tree_trunk (geometria reduzida), CC0; texturas vêm do atlas de detalhe ambientCG.

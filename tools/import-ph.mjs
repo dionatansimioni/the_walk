@@ -24,6 +24,7 @@ for (const p of prims) {
     if (tris > per) {
       const [out] = MeshoptSimplifier.simplify(idx, pos, 3, per * 3, 0.2, ['LockBorder'].slice(0, 0));
       ind = out;
+      if (ind.length / 3 > per * 1.6) ind = MeshoptSimplifier.simplifySloppy(idx, pos, 3, null, per * 3, 0.5)[0];   // malha sem vértices soldados: simplificação "sloppy"
     }
     for (const i of ind) {
       lods[li].push(pos[i * 3] * scale, pos[i * 3 + 1] * scale, pos[i * 3 + 2] * scale, nrm ? nrm[i * 3] : 0, nrm ? nrm[i * 3 + 1] : 1, nrm ? nrm[i * 3 + 2] : 0, uv ? uv[i * 2] : 0, uv ? uv[i * 2 + 1] : 0);

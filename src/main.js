@@ -10,7 +10,10 @@ import fern1Bin from '../assets/models/fern1.bin';
 import fern2Bin from '../assets/models/fern2.bin';
 import fern3Bin from '../assets/models/fern3.bin';
 import fernPng from '../assets/tex/fern.png';
+import boulderBin from '../assets/models/boulder.bin';
+import deadlogBin from '../assets/models/deadlog.bin';
 import { parseModel, toGameMesh } from './imported.js';
+import { mossify } from './forestfloor.js';
 import { loadAlbedo, loadDetail } from './world.js';
 import { INST_FLOATS } from './props.js';
 import { logMesh, stumpMesh, mossRockMesh, mossPatchMesh } from './forestfloor.js';
@@ -305,6 +308,8 @@ async function boot() {
     birds = new Birds(terrain.data, 6);
     butterflies = new Butterflies(terrain.data, 28);
     const fernModels = [fern0Bin, fern1Bin, fern2Bin, fern3Bin].map((b) => parseModel(b).map((l) => toGameMesh(l, { cls: 4, layer: 3, scale: 2.3, swayFromY: 0.9, color: [0.72, 0.9, 0.62] })));
+    const realBoulder = parseModel(boulderBin).map((l) => mossify(toGameMesh(l, { cls: 2, color: [0.30, 0.285, 0.265], scale: 1.6 }), 0.8));
+    const realLog = parseModel(deadlogBin).map((l) => mossify(toGameMesh(l, { cls: 3, color: [0.12, 0.092, 0.074], scale: 1.6 }), 0.45));
     const models = [
       { name: 'cows', lods: [M.cowMesh(1)], instances: herd.out, dynamic: true, radius: 2 },
       { name: 'birds', lods: [M.birdMesh()], instances: birds.out, dynamic: true, radius: 6 },
@@ -315,9 +320,9 @@ async function boot() {
       ...fernModels.map((lods, k) => ({ name: 'ferns' + k, lods, instances: forest.ferns[k].data(), dist: [30, 90, 160], radius: 1.0 })),
       ...[0, 1, 2, 3].map((k) => ({ name: 'flowers' + k, lods: [flowerMesh(0, k, 1), flowerMesh(1, k, 1)], instances: forest.flowers[k].data(), dist: [30, 90, 140], radius: 0.6 })),
       { name: 'shrubs', lods: [shrubMesh(0, 1), shrubMesh(1, 1)], instances: forest.shrubs.data(), dist: [70, 300, 380], radius: 1.6 },
-      { name: 'logs', lods: [logMesh(0, 1), logMesh(1, 2)], instances: forest.logs.data(), dist: [120, 260, 260], radius: 4 },
+      { name: 'logs', lods: realLog, instances: forest.logs.data(), dist: [120, 260, 260], radius: 4 },
       { name: 'stumps', lods: [stumpMesh(0, 1), stumpMesh(1, 2)], instances: forest.stumps.data(), dist: [100, 220, 220], radius: 1 },
-      { name: 'boulders0', lods: [mossRockMesh(0, 1), mossRockMesh(1, 1)], instances: forest.boulders[0].data(), dist: [140, 320, 320], radius: 2.5 },
+      { name: 'boulders0', lods: realBoulder, instances: forest.boulders[0].data(), dist: [140, 320, 320], radius: 2.5 },
       { name: 'boulders1', lods: [mossRockMesh(0, 2), mossRockMesh(1, 2)], instances: forest.boulders[1].data(), dist: [140, 320, 320], radius: 2.5 },
       { name: 'moss', lods: [mossPatchMesh(0, 1), mossPatchMesh(1, 1)], instances: forest.moss.data(), dist: [45, 110, 110], radius: 1 },
       { name: 'rocks', lods: [M.rockMesh(0, 3), M.rockMesh(1, 4)], instances: rocks.data(), dist: [260, 9000, 9000], radius: 1.6 },
