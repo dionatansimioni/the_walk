@@ -1,0 +1,86 @@
+// Objetos instanciados (árvores, rochas, chalés...). Um compute faz o culling (frustum + distância)
+// e separa as instâncias por nível de detalhe; o desenho é indireto, sem round-trip à CPU.
+struct SetU { n: u32, d0: f32, d1: f32, dmax: f32, radius: f32, pad0: f32, pad1: f32, pad2: f32 }
+
+@group(1) @binding(0) var<uniform> U: SetU;
+@group(1) @binding(1) var<storage, read> inst: array<vec4f>;           // 2 vec4 por instância
+@group(1) @binding(2) var<storage, read_write> vis0: array<u32>;
+@group(1) @binding(3) var<storage, read_write> vis1: array<u32>;
+@group(1) @binding(4) var<storage, read_write> vis2: array<u32>;
+@group(1) @binding(5) var<storage, read_write> cargs: array<atomic<u32>>;  // 3 LODs × [verts, instâncias, 0, 0]
+
+@compute @workgroup_size(64)
+fn cull(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= U.n) { return; }
+  let a = inst[i * 2u];
+  let r = U.radius * a.w;
+  let c = vec3f(a.x, a.y + r * 0.5, a.z);
+  let d = distance(G.cam.xyz, c);
+  if (d - r > U.dmax) { return; }
+  for (var k = 0; k < 5; k++) {
+    if (dot(G.planes[k].xyz, c) + G.planes[k].w < -r) { return; }
+  }
+  var lod = 0u;
+  if (d > U.d1) { lod = 2u; } else if (d > U.d0) { lod = 1u; }
+  let slot = atomicAdd(&cargs[lod * 4u + 1u], 1u);
+  if (lod == 0u) { vis0[slot] = i; } else if (lod == 1u) { vis1[slot] = i; } else { vis2[slot] = i; }
+}
+
+// ---------------- Render ----------------
+@group(1) @binding(0) var<storage, read> rinst: array<vec4f>;
+@group(1) @binding(1) var<storage, read> rvis: array<u32>;
+
+struct VOut {
+  @builtin(position) pos: vec4f,
+  @location(0) col: vec3f,
+  @location(1) wp: vec3f,
+  @location(2) nrm: vec3f,
+  @location(3) tint: f32,
+}
+
+@vertex
+fn vs(@location(0) lp: vec3f, @location(1) ln: vec3f, @location(2) lc: vec3f, @location(3) sway: f32,
+      @builtin(instance_index) ii: u32) -> VOut {
+  let id = rvis[ii];
+  let A = rinst[id * 2u]; let B = rinst[id * 2u + 1u];
+  let s = A.w;
+  let yaw = B.x; let c = cos(yaw); let sn = sin(yaw);
+  var p = lp * s;
+  if (B.w > 0.01) { p.y *= B.w; }
+  // Balanço ao vento: cresce com o quadrado da altura relativa (topo balança mais, base fica firme).
+  let wnd = G.ground.w;
+  let ph = A.x * 0.071 + A.z * 0.053 + B.y * 6.28;
+  let w2 = sway * sway * B.z;
+  let amp = (0.35 + 1.9 * wnd) * s;
+  let gust = sin(G.cam.w * 0.8 + A.x * 0.01 + A.z * 0.008) * 0.5 + 0.5;
+  p.x += (sin(G.cam.w * 1.3 + ph) * 0.6 + gust * 0.9 * wnd + sin(G.cam.w * 3.1 + ph * 2.0) * 0.12) * w2 * amp * 0.12;
+  p.z += sin(G.cam.w * 1.1 + ph + 1.7) * w2 * amp * 0.07;
+  let wpos = vec3f(p.x * c + p.z * sn, p.y, -p.x * sn + p.z * c) + A.xyz;
+  var o: VOut;
+  o.wp = wpos;
+  o.nrm = vec3f(ln.x * c + ln.z * sn, ln.y, -ln.x * sn + ln.z * c);
+  o.col = lc; o.tint = B.y;
+  o.pos = G.viewProj * vec4f(wpos, 1.0);
+  return o;
+}
+
+@fragment
+fn fs(i: VOut) -> @location(0) vec4f {
+  var n = normalize(i.nrm);
+  let V = normalize(G.cam.xyz - i.wp);
+  if (dot(n, V) < 0.0) { n = -n; }                    // dupla face
+  let a = auxFull(i.wp.xz);
+  let nz = vnoise(i.wp.xz * 1.9 + i.wp.y * 1.3);
+  let nz2 = vnoise(i.wp.xz * 7.3 + i.wp.y * 5.1);
+  var base = i.col * mix(vec3f(0.80, 0.92, 0.78), vec3f(1.25, 1.1, 0.8), i.tint) * (0.55 + 0.9 * nz * nz2 + 0.2 * nz);
+  let sunD = G.sun.xyz;
+  let ndl = max(dot(n, sunD), 0.0);
+  let wrap = max(dot(n, sunD) * 0.5 + 0.5, 0.0);
+  let direct = G.sunCol.rgb * mix(ndl, wrap * wrap, 0.35) * a.z;
+  let sky = mix(G.ground.rgb, G.ambient.rgb, clamp(n.y * 0.5 + 0.5, 0.0, 1.0)) * (0.30 + 0.70 * a.w);
+  let back = pow(max(dot(-V, sunD), 0.0), 4.0) * a.z;
+  var col = base * (direct + sky * 1.7) + base * G.sunCol.rgb * back * 0.35;
+  col = applyFog(col, i.wp);
+  return vec4f(col, 1.0);
+}

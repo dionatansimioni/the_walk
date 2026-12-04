@@ -2,26 +2,22 @@
 // O mesmo mapa é enviado à GPU (renderização) e usado pelo caminhante (física),
 // então o que se vê é exatamente onde se pisa.
 
-import { clamp, lerp, smoothstep, erodedFbm, catmullRom } from './math.js';
+import { clamp, lerp, smoothstep, erodedFbm } from './math.js';
+import { routePath, smoothResample } from './trail.js';
 
 export const WORLD = 6144;          // lado do mundo, em metros
 export const HALF = WORLD / 2;
 export const N = 2048;              // texels por lado (≈3 m/texel)
-export const STRIDE = 4;            // floats por texel: [altura, trilha(0..1), floresta(0..1), distância à trilha/9 m (0..1)]
+export const TRAIL_FALLOFF = 14;    // m: raio de influência da trilha no terreno
+export const STRIDE = 4;            // floats por texel: [altura, trilha(0..1), floresta(0..1), distância à trilha/TRAIL_FALLOFF (0..1)]
 export const CELL = WORLD / (N - 1);
 export const WATER_LEVEL = 1698;    // nível do lago, m acima do mar
 export const LAKE = { x: -1020, z: 1180, r: 250 };
 export const HORN = { x: 950, z: -1650 }; // pico principal, estilo Matterhorn
 
-/** Pontos de controle (x,z) da trilha: do lago, pelo prado, em zigue-zagues até a crista. */
-export const TRAIL_CTRL = [
-  [-1250, 900], [-1120, 760], [-950, 700], [-780, 560], [-640, 520], [-520, 380],
-  [-560, 220], [-430, 120], [-250, 130], [-120, 40], [-200, -90], [-60, -190],
-  [110, -140], [210, -260], [90, -380], [260, -470], [420, -430], [540, -520],
-  [680, -640], [760, -760],
-];
-export const START = { x: TRAIL_CTRL[0][0], z: TRAIL_CTRL[0][1] };
-export const TRAIL_END = { x: TRAIL_CTRL[TRAIL_CTRL.length - 1][0], z: TRAIL_CTRL[TRAIL_CTRL.length - 1][1] };
+/** Início (perto do lago) e fim (mirante com vista do pico principal) da trilha. */
+export const START = { x: -1250, z: 900 };
+export const TRAIL_END = { x: 300, z: -500 };
 
 /** Altura-base (antes de escavar a trilha) em (x,z). Pura e determinística. */
 export function baseHeight(x, z) {
@@ -34,8 +30,8 @@ export function baseHeight(x, z) {
   const crest = erodedFbm(wx / 900 + 5, wz / 900 - 60, 5, 3, true) * 0.5 + 0.5;
 
   // Rampa natural ao longo da direção da trilha (do lago para a crista).
-  const ux = 0.771, uz = -0.637;
-  const along = ((x - START.x) * ux + (z - START.z) * uz) / 2600;
+  const ux = 0.742, uz = -0.670;
+  const along = ((x - START.x) * ux + (z - START.z) * uz) / 2090;
   const ramp = 740 * smoothstep(0.04, 0.95, along);
 
   // Quanto mais longe do vale inicial, mais alpino.
@@ -66,42 +62,6 @@ export function baseHeight(x, z) {
   return h > 3700 ? 3700 + (h - 3700) * 0.55 : h;
 }
 
-/** Amostra a trilha em passos de ~1 m. Retorna {x[], z[], h[], len}. */
-export function buildTrail() {
-  const c = TRAIL_CTRL, tmp = [0, 0];
-  const xs = [], zs = [];
-  for (let i = 0; i < c.length - 1; i++) {
-    const p0 = c[Math.max(0, i - 1)], p1 = c[i], p2 = c[i + 1], p3 = c[Math.min(c.length - 1, i + 2)];
-    const seg = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
-    const steps = Math.max(2, Math.ceil(seg));
-    for (let s = 0; s < steps; s++) {
-      catmullRom(p0, p1, p2, p3, s / steps, tmp);
-      xs.push(tmp[0]); zs.push(tmp[1]);
-    }
-  }
-  xs.push(c[c.length - 1][0]); zs.push(c[c.length - 1][1]);
-  const n = xs.length;
-  const h = new Float32Array(n);
-  for (let i = 0; i < n; i++) h[i] = baseHeight(xs[i], zs[i]);
-  // Suaviza o perfil longitudinal (janela ±40 m) para a subida ser contínua.
-  const tmpH = new Float32Array(n);
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < n; i++) {
-      let s = 0, k = 0;
-      for (let j = Math.max(0, i - 40); j <= Math.min(n - 1, i + 40); j++) { s += h[j]; k++; }
-      tmpH[i] = s / k;
-    }
-    h.set(tmpH);
-  }
-  // Limita a inclinação da trilha (≤ 26%, ~15°) e mantém o início acima do lago.
-  h[0] = Math.max(h[0], WATER_LEVEL + 12);
-  for (let i = 1; i < n; i++) {
-    const ds = Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]);
-    h[i] = clamp(Math.max(h[i], WATER_LEVEL + 6), h[i - 1] - 0.26 * ds, h[i - 1] + 0.26 * ds);
-  }
-  return { x: Float32Array.from(xs), z: Float32Array.from(zs), h, len: n };
-}
-
 /**
  * Gera o mapa de altura. Retorna {data: Float32Array(N*N*STRIDE), trail}.
  * `onProgress(0..1)` e `yieldFn` permitem manter a página responsiva durante a geração.
@@ -117,17 +77,44 @@ export async function generateTerrain(onProgress, yieldFn) {
     }
     if (j % rowsPerChunk === 0 && yieldFn) { onProgress?.(0.9 * j / N); await yieldFn(); }
   }
-  const trail = buildTrail();
+  const trail = buildTrail(data);
   carveTrail(data, trail);
   computeForest(data);
   onProgress?.(1);
   return { data, trail };
 }
 
-/** Escava a trilha: nivela o terreno em torno do caminho e grava a máscara (0..1) no canal 2. */
+/**
+ * Roteia a trilha (A*) sobre o relevo-base, suaviza e define o perfil de altura:
+ * média móvel ao longo do caminho + limite de inclinação (≤ 26%) e início acima do lago.
+ */
+export function buildTrail(data) {
+  const w = { world: WORLD, water: WATER_LEVEL, height: (x, z) => heightAt(data, x, z), normalY: (x, z) => normalYAt(data, x, z) };
+  const poly = routePath(w, START, TRAIL_END);
+  if (!poly) throw new Error('Não foi possível rotear a trilha entre o início e o mirante.');
+  const t = smoothResample(poly);
+  const n = t.len, h = new Float32Array(n);
+  for (let i = 0; i < n; i++) h[i] = heightAt(data, t.x[i], t.z[i]);
+  const tmpH = new Float32Array(n);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < n; i++) {
+      let s = 0, k = 0;
+      for (let j = Math.max(0, i - 25); j <= Math.min(n - 1, i + 25); j++) { s += h[j]; k++; }
+      tmpH[i] = s / k;
+    }
+    h.set(tmpH);
+  }
+  h[0] = Math.max(h[0], WATER_LEVEL + 12);
+  for (let i = 1; i < n; i++) {
+    const ds = Math.hypot(t.x[i] - t.x[i - 1], t.z[i] - t.z[i - 1]);
+    h[i] = clamp(Math.max(h[i], WATER_LEVEL + 6), h[i - 1] - 0.26 * ds, h[i - 1] + 0.26 * ds);
+  }
+  return { x: t.x, z: t.z, h, len: n };
+}
+
+/** Nivela um degrau estreito em torno da trilha e grava máscara (canal 1) e distância (canal 3). */
 export function carveTrail(data, trail) {
-  carveCorridor(data, trail);
-  const R = 9;                                   // raio de influência (m)
+  const R = TRAIL_FALLOFF;
   const acc = new Float32Array(N * N), wsum = new Float32Array(N * N);
   const blend = new Float32Array(N * N), mask = new Float32Array(N * N), dmin = new Float32Array(N * N).fill(R);
   const r = Math.ceil(R / CELL) + 1;
@@ -138,7 +125,7 @@ export function carveTrail(data, trail) {
         const d = Math.hypot((i - px) * CELL, (j - pz) * CELL);
         if (d > R) continue;
         const idx = j * N + i;
-        const w = 1 - smoothstep(2.2, R, d);
+        const w = 1 - smoothstep(1.8, R, d);
         acc[idx] += w * trail.h[k]; wsum[idx] += w;
         if (w > blend[idx]) blend[idx] = w;
         if (d < dmin[idx]) dmin[idx] = d;
@@ -151,33 +138,6 @@ export function carveTrail(data, trail) {
     if (wsum[idx] > 0) data[idx * STRIDE] = lerp(data[idx * STRIDE], acc[idx] / wsum[idx], blend[idx]);
     data[idx * STRIDE + 1] = mask[idx];
     data[idx * STRIDE + 3] = dmin[idx] / R;
-  }
-}
-
-/**
- * Corredor largo (~150 m): puxa o relevo para o perfil da trilha, de modo que ela
- * corra sobre uma encosta/degrau plausível e não sobre um penhasco.
- */
-function carveCorridor(data, trail) {
-  const R = 70, step = 3;
-  const acc = new Float32Array(N * N), wsum = new Float32Array(N * N), near = new Float32Array(N * N).fill(1e9);
-  const r = Math.ceil(R / CELL) + 1;
-  for (let k = 0; k < trail.len; k += step) {
-    const px = (trail.x[k] / WORLD + 0.5) * (N - 1), pz = (trail.z[k] / WORLD + 0.5) * (N - 1);
-    for (let j = Math.max(0, Math.floor(pz) - r); j <= Math.min(N - 1, Math.ceil(pz) + r); j++) {
-      for (let i = Math.max(0, Math.floor(px) - r); i <= Math.min(N - 1, Math.ceil(px) + r); i++) {
-        const d = Math.hypot((i - px) * CELL, (j - pz) * CELL);
-        if (d > R) continue;
-        const idx = j * N + i, w = 1 / (1 + d * d * 0.002);
-        acc[idx] += w * trail.h[k]; wsum[idx] += w;
-        if (d < near[idx]) near[idx] = d;
-      }
-    }
-  }
-  for (let idx = 0; idx < N * N; idx++) {
-    if (wsum[idx] === 0) continue;
-    const w = 0.85 * (1 - smoothstep(6, R, near[idx]));
-    data[idx * STRIDE] = lerp(data[idx * STRIDE], acc[idx] / wsum[idx], w * w * (3 - 2 * w));
   }
 }
 
@@ -196,6 +156,8 @@ function sampleChannel(data, x, z, c) {
 export const heightAt = (data, x, z) => sampleChannel(data, x, z, 0);
 /** Máscara da trilha (0..1) em (x,z). */
 export const trailAt = (data, x, z) => sampleChannel(data, x, z, 1);
+/** Distância aproximada à trilha em metros (saturada em TRAIL_FALLOFF). */
+export const trailDistAt = (data, x, z) => sampleChannel(data, x, z, 3) * TRAIL_FALLOFF;
 /** Densidade de floresta (0..1) em (x,z). */
 export const forestAt = (data, x, z) => sampleChannel(data, x, z, 2);
 
@@ -226,7 +188,7 @@ export function computeForest(data) {
       const band = 1 - smoothstep(line - 220, line, h);
       const flat = 1 - smoothstep(0.45, 0.85, slope);
       const clearing = smoothstep(-0.15, 0.2, erodedFbm(x / 260 + 70, z / 260 + 9, 4, 22) + 0.1);
-      const offTrail = smoothstep(0.35, 0.6, data[idx + 3]);   // ≥ ~3–5 m da trilha
+      const offTrail = smoothstep(4.5, 8.0, data[idx + 3] * TRAIL_FALLOFF);   // ≥ ~4.5–8 m da trilha
       const shore = smoothstep(WATER_LEVEL + 1.5, WATER_LEVEL + 5, h);
       data[idx + 2] = band * flat * clearing * offTrail * shore;
     }

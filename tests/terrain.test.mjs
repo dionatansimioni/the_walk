@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STRIDE, forestAt, generateTerrain, heightAt, trailAt, normalYAt, N, WORLD, HALF, WATER_LEVEL, START, TRAIL_CTRL } from '../src/terrain.js';
+import { STRIDE, forestAt, generateTerrain, heightAt, trailAt, normalYAt, N, WORLD, HALF, WATER_LEVEL, START, TRAIL_END } from '../src/terrain.js';
 
 const { data, trail } = await generateTerrain();
 
@@ -37,10 +37,10 @@ test('início da trilha: seco, acima do lago e com máscara de trilha', () => {
 });
 
 test('trilha sobe de forma contínua e com inclinação caminhável (<30%)', () => {
-  assert.ok(trail.h[trail.len - 1] - trail.h[0] > 600);
+  assert.ok(trail.h[trail.len - 1] - trail.h[0] > 600, 'ganho de altitude ' + (trail.h[trail.len - 1] - trail.h[0]));
   let worst = 0;
   for (let i = 10; i < trail.len; i += 10) {
-    const dist = Math.hypot(trail.x[i] - trail.x[i - 10], trail.z[i] - trail.z[i - 10]);
+    let dist = 0; for (let k = i - 9; k <= i; k++) dist += Math.hypot(trail.x[k] - trail.x[k - 1], trail.z[k] - trail.z[k - 1]);
     worst = Math.max(worst, Math.abs(trail.h[i] - trail.h[i - 10]) / Math.max(dist, 1));
   }
   for (let i = 0; i < trail.len; i++) assert.ok(trail.h[i] > 1698 + 5, `trilha na água em ${i}`);
@@ -54,8 +54,20 @@ test('terreno sobre a trilha segue o perfil (sem degraus)', () => {
   }
 });
 
-test('pontos de controle estão dentro do mundo', () => {
-  for (const [x, z] of TRAIL_CTRL) assert.ok(Math.abs(x) < HALF && Math.abs(z) < HALF);
+test('trilha liga o início ao mirante, dentro do mundo, com comprimento realista', () => {
+  assert.ok(Math.hypot(trail.x[0] - START.x, trail.z[0] - START.z) < 1);
+  assert.ok(Math.hypot(trail.x[trail.len - 1] - TRAIL_END.x, trail.z[trail.len - 1] - TRAIL_END.z) < 1);
+  for (let i = 0; i < trail.len; i++) assert.ok(Math.abs(trail.x[i]) < HALF * 0.9 && Math.abs(trail.z[i]) < HALF * 0.9);
+  assert.ok(trail.len > 2500 && trail.len < 9000, `comprimento ${trail.len} m`);
+});
+
+test('trilha não é uma trincheira: terreno 12 m ao lado fica a ≤ 45 m da altura da trilha', () => {
+  let worst = 0;
+  for (let k = 0; k < trail.len - 1; k += 20) {
+    const tx = trail.x[k + 1] - trail.x[k], tz = trail.z[k + 1] - trail.z[k], l = Math.hypot(tx, tz) || 1;
+    for (const s of [-12, 12]) worst = Math.max(worst, Math.abs(heightAt(data, trail.x[k] - tz / l * s, trail.z[k] + tx / l * s) - trail.h[k]));
+  }
+  assert.ok(worst < 45, `desnível lateral máx ${worst.toFixed(1)} m`);
 });
 
 test('normalYAt em (0..1], e heightAt é contínuo', () => {

@@ -33,7 +33,30 @@ fn fs(i: VOut) -> @location(0) vec4f {
     let amp = (0.35 + 1.3 * g0.rock) * fine;
     n = normalize(n + vec3f(-dx, 0.0, -dz) * amp);
   }
-  let m = groundMat(wp, n, tf, dist);
+  // Relevo de rocha: ruído triplanar (sem esticar nas paredes) com derivadas para a normal.
+  var m = groundMat(wp, n, tf, dist);
+  let slope0 = 1.0 - n.y;
+  var rk = 0.5;
+  if (g0.rock > 0.05 || slope0 > 0.25) {
+    let far = 1.0 - smoothstep(300.0, 4000.0, dist) * 0.85;
+    let w = smoothstep(0.1, 0.4, max(slope0, g0.rock * 0.6)) * far;
+    let tw = pow(abs(n), vec3f(3.0)); let tws = tw / (tw.x + tw.y + tw.z);
+    // Estratos horizontais (compõem fraturas) + blocos: duas escalas.
+    let a1 = vnoised(vec2f(wp.z, wp.y * 2.2) * 0.16);
+    let a2 = vnoised(vec2f(wp.x, wp.y * 2.2) * 0.16);
+    let a3 = vnoised(wp.xz * 0.16);
+    let b1 = vnoised(vec2f(wp.z, wp.y * 1.6) * 0.9);
+    let b2 = vnoised(vec2f(wp.x, wp.y * 1.6) * 0.9);
+    let b3 = vnoised(wp.xz * 0.9);
+    let big = a1 * tws.x + a2 * tws.z + a3 * tws.y;
+    let sm = (b1 * tws.x + b2 * tws.z + b3 * tws.y) * fine;
+    // Gradiente 3D aproximado de cada plano.
+    let gx = a2.y * tws.z * 0.16 + a3.y * tws.y * 0.16 + (b2.y * tws.z + b3.y * tws.y) * 0.9 * fine * 0.5;
+    let gz = a1.y * tws.x * 0.16 + a3.z * tws.y * 0.16 + (b1.y * tws.x + b3.z * tws.y) * 0.9 * fine * 0.5;
+    n = normalize(n + vec3f(-gx, 0.0, -gz) * 2.4 * w);
+    rk = mix(0.5, big.x * 0.75 + sm.x * 0.25, w);
+  }
+  m.alb *= mix(1.0, 0.62 + 0.75 * rk, g0.rock);
 
   let sunD = G.sun.xyz;
   let ndl = max(dot(n, sunD), 0.0);

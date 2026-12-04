@@ -1,8 +1,10 @@
 // Ponto de entrada: carrega o mundo, liga entrada/HUD e roda o laço de simulação + render.
-import { generateTerrain, heightAt, normalYAt, START, TRAIL_CTRL, HALF } from './terrain.js';
+import { generateTerrain, heightAt, normalYAt } from './terrain.js';
 import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
+import { placeLandmarks, placeTrees, placeRocks } from './props.js';
+import * as M from './mesh.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -78,6 +80,16 @@ let autoIdx = 0;
 
 function applyPose() {
   // ?pose=x,z,yawGraus,pitchGraus
+  // ?trail=K[,yawExtraGraus[,pitchGraus]] coloca o caminhante no índice K da trilha, olhando ao longo dela.
+  const tk = params.get('trail');
+  if (tk) {
+    const [k, dyaw = 0, pit = 0] = tk.split(',').map(Number), t = terrain.trail;
+    const i = Math.min(t.len - 12, Math.max(0, k | 0));
+    walker.x = t.x[i]; walker.z = t.z[i];
+    walker.yaw = Math.atan2(-(t.x[i + 10] - t.x[i]), -(t.z[i + 10] - t.z[i])) + dyaw * Math.PI / 180;
+    walker.pitch = pit * Math.PI / 180; walker.groundY = heightAt(terrain.data, walker.x, walker.z);
+    return;
+  }
   const p = params.get('pose');
   if (!p) return;
   const [x, z, yaw, pitch] = p.split(',').map(Number);
@@ -180,10 +192,26 @@ async function boot() {
     setStatus('Esculpindo as montanhas…', 0.02);
     terrain = await generateTerrain((p) => setStatus('Esculpindo as montanhas…', 0.05 + p * 0.75), () => new Promise((r) => setTimeout(r, 0)));
     setStatus('Preparando a GPU…', 0.85);
-    renderer = await Renderer.create(canvas, terrain.data, { scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4) });
+    setStatus('Plantando a floresta…', 0.82);
+    await new Promise((r) => setTimeout(r, 0));
+    const lm = placeLandmarks(terrain.data, terrain.trail);
+    const trees = placeTrees(terrain.data, lm.exclusions);
+    const rocks = placeRocks(terrain.data, lm.exclusions);
+    const models = [
+      { name: 'trees', lods: [M.pineMesh(0, 1), M.pineMesh(1, 2), M.pineMesh(2, 3)], instances: trees.data(), dist: [220, 800, 9000], radius: 7 },
+      { name: 'rocks', lods: [M.rockMesh(0, 3), M.rockMesh(1, 4)], instances: rocks.data(), dist: [260, 9000, 9000], radius: 1.6 },
+      { name: 'chalets', lods: [M.chaletMesh()], instances: lm.chalets.data(), dist: [9e9, 9e9, 9e9], radius: 9 },
+      { name: 'signs', lods: [M.signpostMesh()], instances: lm.signs.data(), dist: [9e9, 9e9, 9e9], radius: 3 },
+      { name: 'benches', lods: [M.benchMesh()], instances: lm.benches.data(), dist: [9e9, 9e9, 9e9], radius: 2 },
+      { name: 'crosses', lods: [M.summitCrossMesh()], instances: lm.crosses.data(), dist: [9e9, 9e9, 9e9], radius: 4 },
+      { name: 'fences', lods: [M.fencePostMesh()], instances: lm.fences.data(), dist: [9e9, 9e9, 9e9], radius: 2 },
+      { name: 'marmots', lods: [M.marmotMesh()], instances: lm.marmots.data(), dist: [9e9, 9e9, 9e9], radius: 0.6 },
+    ];
+    setStatus('Preparando a GPU…', 0.9);
+    renderer = await Renderer.create(canvas, terrain.data, { scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models });
     ground = { height: (x, z) => heightAt(terrain.data, x, z), normalY: (x, z) => normalYAt(terrain.data, x, z) };
-    const dx = TRAIL_CTRL[3][0] - START.x, dz = TRAIL_CTRL[3][1] - START.z;
-    walker = createWalker(ground, START.x, START.z, Math.atan2(-dx, -dz));
+    const tr = terrain.trail, dx = tr.x[12] - tr.x[0], dz = tr.z[12] - tr.z[0];
+    walker = createWalker(ground, tr.x[0], tr.z[0], Math.atan2(-dx, -dz));
     walker.pitch = 0.02;
     applyPose();
     for (let i = 0; i < 30; i++) updateWalker(walker, 1 / 60, 0, 0, false);

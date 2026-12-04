@@ -11,14 +11,35 @@ fn hash22(p: vec2f) -> vec2f {
   q += dot(q, q.yzx + 33.33);
   return fract((q.xx + q.yz) * q.zy);
 }
+// Hash de inteiros (PCG): sem correlação visível entre células vizinhas, ao contrário dos hashes por seno/fract.
+fn pcg2d(v: vec2u) -> vec2u {
+  var x = v * 1664525u + 1013904223u;
+  x.x += x.y * 1664525u; x.y += x.x * 1664525u;
+  x ^= x >> vec2u(16u);
+  x.x += x.y * 1664525u; x.y += x.x * 1664525u;
+  x ^= x >> vec2u(16u);
+  return x;
+}
+fn hashi(p: vec2f) -> f32 {
+  let h = pcg2d(bitcast<vec2u>(vec2i(floor(p))));
+  return f32(h.x >> 8u) * (1.0 / 16777216.0);
+}
 fn hash11(x: f32) -> f32 {
   var p = fract(x * 0.1031); p *= p + 33.33; p *= p + p; return fract(p);
 }
 fn vnoise(p: vec2f) -> f32 {
   let i = floor(p); let f = fract(p);
   let u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash21(i), hash21(i + vec2f(1, 0)), u.x),
-             mix(hash21(i + vec2f(0, 1)), hash21(i + vec2f(1, 1)), u.x), u.y);
+  return mix(mix(hashi(i), hashi(i + vec2f(1, 0)), u.x),
+             mix(hashi(i + vec2f(0, 1)), hashi(i + vec2f(1, 1)), u.x), u.y);
+}
+// Ruído de valor com derivadas analíticas: (valor, d/dx, d/dy).
+fn vnoised(p: vec2f) -> vec3f {
+  let i = floor(p); let f = fract(p);
+  let u = f * f * (3.0 - 2.0 * f); let du = 6.0 * f * (1.0 - f);
+  let a = hashi(i); let b = hashi(i + vec2f(1, 0)); let c = hashi(i + vec2f(0, 1)); let d = hashi(i + vec2f(1, 1));
+  let v = a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y;
+  return vec3f(v, du.x * ((b - a) + (a - b - c + d) * u.y), du.y * ((c - a) + (a - b - c + d) * u.x));
 }
 fn fbm4(p0: vec2f) -> f32 {
   var p = p0; var a = 0.5; var s = 0.0;

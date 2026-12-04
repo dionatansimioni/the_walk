@@ -1,0 +1,144 @@
+// Colocação procedural de objetos no mundo (CPU, determinística, executada uma vez no carregamento).
+// Instância = 8 floats: x, y, z, escala | yaw, tinta(0..1), balanço ao vento (0/1), escala Y (0 = 1).
+
+import { rng, smoothstep } from './math.js';
+import { WORLD, HALF, WATER_LEVEL, heightAt, normalYAt, trailAt, trailDistAt, forestAt } from './terrain.js';
+
+export const INST_FLOATS = 8;
+const MAX_TREES = 140000, MAX_ROCKS = 40000;
+
+class InstList {
+  constructor(cap) { this.a = new Float32Array(cap * INST_FLOATS); this.n = 0; this.cap = cap; }
+  add(x, y, z, s, yaw, tint = 0.5, e0 = 0, e1 = 0) {
+    if (this.n >= this.cap) return false;
+    const o = this.n++ * INST_FLOATS; const a = this.a;
+    a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = s; a[o + 4] = yaw; a[o + 5] = tint; a[o + 6] = e0; a[o + 7] = e1;
+    return true;
+  }
+  data() { return this.a.subarray(0, this.n * INST_FLOATS); }
+}
+
+/** Direção unitária da trilha no índice k (para posicionar objetos ao lado dela). */
+function trailTangent(trail, k) {
+  const a = Math.max(0, k - 3), b = Math.min(trail.len - 1, k + 3);
+  const dx = trail.x[b] - trail.x[a], dz = trail.z[b] - trail.z[a], l = Math.hypot(dx, dz) || 1;
+  return [dx / l, dz / l];
+}
+
+/** Procura um terreno plano perto de (x,z) (espiral). Retorna {x,z} ou null. */
+function findFlat(data, x0, z0, maxR, minNy = 0.985, avoidTrail = 12) {
+  for (let r = 0; r <= maxR; r += 4) {
+    for (let a = 0; a < 12; a++) {
+      const ang = (a / 12) * Math.PI * 2 + r, x = x0 + Math.cos(ang) * r, z = z0 + Math.sin(ang) * r;
+      if (normalYAt(data, x, z) < minNy) continue;
+      if (heightAt(data, x, z) < WATER_LEVEL + 3) continue;
+      if (trailAt(data, x, z) > 0 || Math.abs(x) > HALF * 0.9) continue;
+      let ok = true;
+      for (const o of [[8, 0], [-8, 0], [0, 8], [0, -8]]) if (normalYAt(data, x + o[0], z + o[1]) < minNy - 0.02) ok = false;
+      if (ok) return { x, z };
+    }
+  }
+  return null;
+}
+
+/**
+ * Marcos da trilha: chalés, placas, bancos, cruz de cume, marmotas e currais.
+ * Retorna listas de instâncias e `exclusions` (x,z,raio) onde árvores/rochas não crescem.
+ */
+export function placeLandmarks(data, trail) {
+  const chalets = new InstList(8), signs = new InstList(16), benches = new InstList(8), crosses = new InstList(2);
+  const marmots = new InstList(16), fences = new InstList(200);
+  const exclusions = [];
+  const at = (x, z) => heightAt(data, x, z);
+
+  // Chalés: ao lado da trilha, voltados para ela.
+  const chaletSpots = [];
+  for (const [frac, side] of [[0.07, -1], [0.30, 1]]) {
+    const k = Math.floor(trail.len * frac), [tx, tz] = trailTangent(trail, k);
+    const px = -tz * side, pz = tx * side;                 // perpendicular
+    const spot = findFlat(data, trail.x[k] + px * 55, trail.z[k] + pz * 55, 70, 0.975);
+    if (!spot) continue;
+    const yaw = Math.atan2(-(trail.x[k] - spot.x), -(trail.z[k] - spot.z)) + Math.PI; // frente (+Z local) para a trilha
+    chalets.add(spot.x, at(spot.x, spot.z) - 0.15, spot.z, 1, Math.atan2(trail.x[k] - spot.x, trail.z[k] - spot.z), 0.5);
+    void yaw;
+    exclusions.push([spot.x, spot.z, 17]);
+    chaletSpots.push({ x: spot.x, z: spot.z, k });
+    // Cerca de estacas em arco atrás do chalé (curral).
+    const r = rng(7 + k);
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 1.5 + 0.4 + r() * 0.02, rr = 22;
+      const fx = spot.x + Math.cos(a) * rr, fz = spot.z + Math.sin(a) * rr;
+      if (normalYAt(data, fx, fz) > 0.93 && trailAt(data, fx, fz) === 0) fences.add(fx, at(fx, fz), fz, 1, -a - Math.PI / 2 + 0.1, 0.5);
+    }
+  }
+
+  // Placas: início, ~35%, ~70% da trilha.
+  for (const frac of [0.0, 0.35, 0.7]) {
+    const k = Math.min(trail.len - 1, Math.floor(trail.len * frac) + 6), [tx, tz] = trailTangent(trail, k);
+    const sx = trail.x[k] - tz * 3.2, sz = trail.z[k] + tx * 3.2;
+    signs.add(sx, at(sx, sz), sz, 1, Math.atan2(-tz, tx) + 0.3, 0.5);
+    exclusions.push([sx, sz, 9]);
+  }
+
+  // Cruz de cume e bancos no mirante final.
+  const kEnd = trail.len - 1, [ex, ez] = trailTangent(trail, kEnd);
+  const cx = trail.x[kEnd] + ex * 14, cz = trail.z[kEnd] + ez * 14;
+  crosses.add(cx, at(cx, cz) - 0.1, cz, 1, 0, 0.5);
+  exclusions.push([cx, cz, 8]);
+  for (const [off, side] of [[-26, 1], [-48, -1]]) {
+    const k = Math.max(0, kEnd + off), [tx, tz] = trailTangent(trail, k);
+    const bx = trail.x[k] - tz * 3 * side, bz = trail.z[k] + tx * 3 * side;
+    benches.add(bx, at(bx, bz), bz, 1, Math.atan2(tz * side, -tx * side) + Math.PI, 0.5);
+    exclusions.push([bx, bz, 3]);
+  }
+
+  // Marmotas: tocas em prados pedregosos perto do meio da trilha.
+  const r = rng(99);
+  for (let i = 0; i < 10; i++) {
+    const k = Math.floor(trail.len * (0.38 + r() * 0.3)), a = r() * 6.283, d = 14 + r() * 40;
+    const x = trail.x[k] + Math.cos(a) * d, z = trail.z[k] + Math.sin(a) * d;
+    if (normalYAt(data, x, z) > 0.9 && trailAt(data, x, z) === 0 && forestAt(data, x, z) < 0.2) marmots.add(x, at(x, z), z, 1, r() * 6.283, r(), r());
+  }
+  return { chalets, signs, benches, crosses, marmots, fences, chaletSpots, exclusions };
+}
+
+const inExcl = (ex, x, z) => { for (const e of ex) { const dx = x - e[0], dz = z - e[1]; if (dx * dx + dz * dz < e[2] * e[2]) return true; } return false; };
+
+/** Pinheiros/abetos: grade jitterada guiada pela densidade de floresta do mapa. */
+export function placeTrees(data, exclusions) {
+  const list = new InstList(MAX_TREES), r = rng(2024), CELLM = 8.5;
+  const nC = Math.floor(WORLD / CELLM);
+  for (let j = 0; j < nC; j++) for (let i = 0; i < nC; i++) {
+    const x = (i + r()) * CELLM - HALF, z = (j + r()) * CELLM - HALF;
+    const f = forestAt(data, x, z);
+    const u = r();
+    if (f < 0.02 || u > Math.pow(f, 0.75) * 0.95) { r(); r(); continue; }
+    if (Math.abs(x) > HALF * 0.96 || Math.abs(z) > HALF * 0.96) continue;
+    if (inExcl(exclusions, x, z) || trailDistAt(data, x, z) < 9) continue;
+    const y = heightAt(data, x, z);
+    const alt = smoothstep(1750, 2300, y);
+    const s = (0.65 + 0.75 * r()) * (1 - 0.5 * alt);
+    list.add(x, y - 0.25, z, s, r() * 6.283, r(), 1, 1);
+  }
+  return list;
+}
+
+/** Rochas e blocos: mais nas encostas altas; pequenas pedras dispersas nos prados. */
+export function placeRocks(data, exclusions) {
+  const list = new InstList(MAX_ROCKS), r = rng(555);
+  for (let n = 0; n < 220000 && list.n < MAX_ROCKS; n++) {
+    const x = (r() - 0.5) * WORLD * 0.96, z = (r() - 0.5) * WORLD * 0.96;
+    const y = heightAt(data, x, z);
+    if (y < WATER_LEVEL - 0.5) continue;
+    const ny = normalYAt(data, x, z), slope = 1 - ny;
+    if (ny < 0.55) continue;                                   // paredões: sem pedras soltas "flutuando"
+    const high = smoothstep(1900, 2700, y);
+    const p = smoothstep(0.1, 0.4, slope) * (0.25 + 0.75 * high) * (1 - smoothstep(0.4, 0.45, slope)) + 0.012 + high * 0.02;
+    if (r() > p * 0.55) continue;
+    if (trailAt(data, x, z) > 0.02 || forestAt(data, x, z) > 0.5 && r() < 0.7) continue;
+    if (inExcl(exclusions, x, z)) continue;
+    const size = 0.35 + Math.pow(r(), 3.2) * 4.5 * (0.6 + high);
+    list.add(x, y - size * 0.18, z, size, r() * 6.283, r(), 0, 0.7 + r() * 0.6);
+  }
+  return list;
+}

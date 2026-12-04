@@ -8,6 +8,9 @@ import MATERIAL from './shaders/material.wgsl';
 import TERRAIN from './shaders/terrain.wgsl';
 import SKY from './shaders/sky.wgsl';
 import POST from './shaders/post.wgsl';
+import GRASS from './shaders/grass.wgsl';
+import MODEL from './shaders/model.wgsl';
+import { VERT_FLOATS } from './mesh.js';
 import BAKE from './shaders/bake.wgsl';
 import { WORLD, N, CELL, WATER_LEVEL } from './terrain.js';
 import { ChunkSet, makeChunkMesh, LOD_CELLS, CHUNKS } from './chunks.js';
@@ -21,6 +24,50 @@ const SHADOW_ROWS_PER_FRAME = 128;
 
 const RENDER_PRELUDE = STRUCTS + BIND_RENDER + FUNCS;
 const BAKE_PRELUDE = STRUCTS + BIND_BAKE + FUNCS;
+
+/** Conjunto de instâncias de um modelo com até 3 LODs; culling e desenho indireto na GPU. */
+class ModelSet {
+  constructor(r, { name, lods, instances, dist = [1e9, 1e9, 1e9], radius = 5 }) {
+    const d = r.device, U = GPUBufferUsage;
+    this.r = r; this.name = name; this.n = instances.length / 8; this.lods = lods.length;
+    this.dist = dist; this.radius = radius;
+    this.inst = d.createBuffer({ label: name + '-inst', size: Math.max(32, instances.byteLength), usage: U.STORAGE | U.COPY_DST });
+    if (this.n) d.queue.writeBuffer(this.inst, 0, instances);
+    this.vis = [0, 1, 2].map((i) => d.createBuffer({ label: `${name}-vis${i}`, size: Math.max(16, (i < this.lods ? this.n : 1) * 4), usage: U.STORAGE }));
+    this.args = d.createBuffer({ label: name + '-args', size: 48, usage: U.STORAGE | U.INDIRECT | U.COPY_DST });
+    this.argsInit = new Uint32Array(12);
+    this.vb = lods.map((m, i) => {
+      const b = d.createBuffer({ label: `${name}-mesh${i}`, size: m.byteLength, usage: U.VERTEX | U.COPY_DST });
+      d.queue.writeBuffer(b, 0, m); return b;
+    });
+    for (let i = 0; i < 3; i++) this.argsInit[i * 4] = i < lods.length ? lods[i].length / VERT_FLOATS : 0;
+    this.ub = d.createBuffer({ label: name + '-u', size: 32, usage: U.UNIFORM | U.COPY_DST });
+    const u = new ArrayBuffer(32), dv = new DataView(u);
+    dv.setUint32(0, this.n, true);
+    dv.setFloat32(4, dist[0], true); dv.setFloat32(8, dist[1], true); dv.setFloat32(12, dist[2], true); dv.setFloat32(16, radius, true);
+    d.queue.writeBuffer(this.ub, 0, u);
+    this.bgCull = d.createBindGroup({ layout: r.bglCull, entries: [
+      { binding: 0, resource: { buffer: this.ub } }, { binding: 1, resource: { buffer: this.inst } },
+      { binding: 2, resource: { buffer: this.vis[0] } }, { binding: 3, resource: { buffer: this.vis[1] } },
+      { binding: 4, resource: { buffer: this.vis[2] } }, { binding: 5, resource: { buffer: this.args } }] });
+    this.bgDraw = [0, 1, 2].map((i) => d.createBindGroup({ layout: r.bglModelR, entries: [
+      { binding: 0, resource: { buffer: this.inst } }, { binding: 1, resource: { buffer: this.vis[i] } }] }));
+  }
+  cull(enc) {
+    if (!this.n) return;
+    this.r.device.queue.writeBuffer(this.args, 0, this.argsInit);
+    const p = enc.beginComputePass();
+    p.setPipeline(this.r.cullPipe); p.setBindGroup(0, this.r.bgRender); p.setBindGroup(1, this.bgCull);
+    p.dispatchWorkgroups(Math.ceil(this.n / 64)); p.end();
+  }
+  draw(pass) {
+    if (!this.n) return;
+    for (let l = 0; l < this.lods; l++) {
+      pass.setBindGroup(1, this.bgDraw[l]); pass.setVertexBuffer(0, this.vb[l]);
+      pass.drawIndirect(this.args, l * 16);
+    }
+  }
+}
 
 export class Renderer {
   /** Cria e inicializa. Lança Error com mensagem legível se WebGPU/shaders falharem. */
@@ -43,7 +90,7 @@ export class Renderer {
   }
 
   constructor(canvas, device, adapter, terrainData, opts) {
-    this.canvas = canvas; this.device = device; this.adapter = adapter;
+    this.canvas = canvas; this.device = device; this.adapter = adapter; this.opts = opts;
     this.terrainData = terrainData;
     this.msaa = opts.msaa ?? 4;
     this.scale = opts.scale ?? 1;
@@ -92,7 +139,7 @@ export class Renderer {
     this.bglRender = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: V | F | C, buffer: { type: 'uniform' } },
       { binding: 1, visibility: V | F | C, buffer: { type: 'read-only-storage' } },
-      { binding: 2, visibility: V | F, buffer: { type: 'read-only-storage' } },
+      { binding: 2, visibility: V | F | C, buffer: { type: 'read-only-storage' } },
     ] });
     this.bglBake = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: C, buffer: { type: 'uniform' } },
@@ -152,6 +199,59 @@ export class Renderer {
       depthStencil: { format: DEPTH_FMT, depthWriteEnabled: false, depthCompare: 'greater-equal' },
       multisample: { count: this.msaa },
     });
+
+    // ---- Grama ----
+    const GRASS_MAX = 220000, GRASS_VERTS = 75;
+    this.grassTufts = d.createBuffer({ label: 'tufts', size: GRASS_MAX * 32, usage: S });
+    this.grassArgs = d.createBuffer({ label: 'grass-args', size: 16, usage: S | U.INDIRECT | U.COPY_DST });
+    this.grassArgsInit = new Uint32Array([GRASS_VERTS, 0, 0, 0]);
+    const grassMod = await this.module('grass', RENDER_PRELUDE + MATERIAL + GRASS);
+    this.bglGrassW = d.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: C, buffer: { type: 'storage' } },
+      { binding: 1, visibility: C, buffer: { type: 'storage' } },
+    ] });
+    this.bglGrassR = d.createBindGroupLayout({ entries: [{ binding: 0, visibility: V, buffer: { type: 'read-only-storage' } }] });
+    this.bgGrassW = d.createBindGroup({ layout: this.bglGrassW, entries: [
+      { binding: 0, resource: { buffer: this.grassTufts } }, { binding: 1, resource: { buffer: this.grassArgs } }] });
+    this.bgGrassR = d.createBindGroup({ layout: this.bglGrassR, entries: [{ binding: 0, resource: { buffer: this.grassTufts } }] });
+    this.grassGenPipe = d.createComputePipeline({ label: 'grass-gen',
+      layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglRender, this.bglGrassW] }),
+      compute: { module: grassMod, entryPoint: 'gen' } });
+    this.grassPipe = d.createRenderPipeline({
+      label: 'grass', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglRender, this.bglGrassR] }),
+      vertex: { module: grassMod, entryPoint: 'vs' },
+      fragment: { module: grassMod, entryPoint: 'fs', targets: [{ format: COLOR_FMT }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: DEPTH_FMT, depthWriteEnabled: true, depthCompare: 'greater' },
+      multisample: { count: this.msaa },
+    });
+
+    // ---- Modelos instanciados ----
+    this.bglCull = d.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: C, buffer: { type: 'uniform' } },
+      { binding: 1, visibility: C, buffer: { type: 'read-only-storage' } },
+      { binding: 2, visibility: C, buffer: { type: 'storage' } }, { binding: 3, visibility: C, buffer: { type: 'storage' } },
+      { binding: 4, visibility: C, buffer: { type: 'storage' } }, { binding: 5, visibility: C, buffer: { type: 'storage' } },
+    ] });
+    this.bglModelR = d.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: V, buffer: { type: 'read-only-storage' } },
+      { binding: 1, visibility: V, buffer: { type: 'read-only-storage' } },
+    ] });
+    const modelMod = await this.module('model', RENDER_PRELUDE + MODEL);
+    this.cullPipe = d.createComputePipeline({ label: 'cull', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglRender, this.bglCull] }),
+      compute: { module: modelMod, entryPoint: 'cull' } });
+    this.modelPipe = d.createRenderPipeline({
+      label: 'model', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglRender, this.bglModelR] }),
+      vertex: { module: modelMod, entryPoint: 'vs', buffers: [{ arrayStride: VERT_FLOATS * 4, attributes: [
+        { shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' },
+        { shaderLocation: 2, offset: 24, format: 'float32x3' }, { shaderLocation: 3, offset: 36, format: 'float32' }] }] },
+      fragment: { module: modelMod, entryPoint: 'fs', targets: [{ format: COLOR_FMT }] },
+      primitive: { topology: 'triangle-list', cullMode: 'none' },
+      depthStencil: { format: DEPTH_FMT, depthWriteEnabled: true, depthCompare: 'greater' },
+      multisample: { count: this.msaa },
+    });
+    this.sets = [];
+    for (const def of this.opts.models || []) this.sets.push(new ModelSet(this, def));
 
     // ---- Pós-processamento ----
     const postMod = await this.module('post', STRUCTS + POST);
@@ -287,6 +387,16 @@ export class Renderer {
       this.shadowRow += rows;
     }
 
+    // Grama: gera a lista compacta de tufos visíveis (compute) antes do desenho indireto.
+    d.queue.writeBuffer(this.grassArgs, 0, this.grassArgsInit);
+    {
+      const gp = enc.beginComputePass();
+      gp.setPipeline(this.grassGenPipe); gp.setBindGroup(0, this.bgRender); gp.setBindGroup(1, this.bgGrassW);
+      gp.dispatchWorkgroups(Math.ceil(560 * 560 / 64)); gp.end();
+    }
+
+    for (const m of this.sets) m.cull(enc);
+
     // Passe principal (HDR, MSAA).
     const rp = enc.beginRenderPass(this.mainPass);
     rp.setBindGroup(0, this.bgRender);
@@ -298,6 +408,10 @@ export class Renderer {
       rp.setIndexBuffer(m.ib, 'uint16');
       rp.drawIndexed(m.count, counts[l]);
     }
+    rp.setPipeline(this.modelPipe);
+    for (const m of this.sets) m.draw(rp);
+    rp.setPipeline(this.grassPipe); rp.setBindGroup(1, this.bgGrassR);
+    rp.drawIndirect(this.grassArgs, 0);
     rp.setPipeline(this.skyPipe);
     rp.draw(3);
     rp.end();
