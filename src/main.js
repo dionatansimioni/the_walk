@@ -3,6 +3,7 @@ import { generateTerrain, heightAt, normalYAt } from './terrain.js';
 import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
+import { GLRenderer } from './gl.js';
 import { placeLandmarks, placeTrees, placeRocks } from './props.js';
 import * as M from './mesh.js';
 import { Herd, Birds, Butterflies } from './life.js';
@@ -11,7 +12,9 @@ import { surfaceAt, meadowAt } from './surface.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const canvas = $('c');
+let canvas = $('c');
+// Gráficos: 'auto' (WebGPU se houver GPU real, senão WebGL2), 'gpu' (só WebGPU) ou 'gl' (WebGL2 compatível).
+const gfxPref = params.get('gfx') || (() => { try { return localStorage.getItem('walk.gfx'); } catch { return null; } })() || 'auto';
 
 const state = {
   hour: parseFloat(params.get('t') ?? '9.2'),
@@ -46,8 +49,28 @@ function showError(e) {
   setStatus('Não foi possível iniciar.');
   const el = $('err'); el.hidden = false;
   el.textContent = String(e && e.message || e) +
-    '\n\nDicas (Chrome no Linux): abra chrome://gpu e confira se "WebGPU" está como "Hardware accelerated". ' +
-    'Se não estiver, ative chrome://flags/#enable-unsafe-webgpu e #enable-vulkan e reinicie o Chrome.';
+    '\n\nTente o modo "WebGL2 (compatível)" no seletor "Gráficos" abaixo. Para usar WebGPU no Chrome (Linux), ' +
+    'abra chrome://gpu e confira se "WebGPU" está como "Hardware accelerated".';
+}
+
+/** Cria o renderizador conforme a preferência; em 'auto', cai para WebGL2 se o WebGPU faltar, falhar ou for por software. */
+async function createRenderer(models, data) {
+  const base = { scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models, off: params.get('off') || '' };
+  let why = '';
+  if (gfxPref !== 'gl') {
+    try {
+      if (!navigator.gpu) throw new Error('o navegador não expõe WebGPU');
+      const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!ad) throw new Error('nenhum adaptador WebGPU (GPU/driver sem suporte)');
+      if (gfxPref === 'auto' && (ad.isFallbackAdapter || ad.info?.isFallbackAdapter)) throw new Error('o WebGPU roda por software (lento)');
+      return { r: await Renderer.create(canvas, data, base), why };
+    } catch (e) {
+      if (gfxPref === 'gpu') throw e;
+      why = String(e && e.message || e);
+      const c2 = canvas.cloneNode(false); canvas.replaceWith(c2); canvas = c2; bindCanvas();   // o canvas pode já ter contexto WebGPU
+    }
+  }
+  return { r: await GLRenderer.create(canvas, data, base), why };
 }
 
 // ---------- Entrada ----------
@@ -76,7 +99,8 @@ document.addEventListener('pointerlockchange', () => {
 });
 function startWalk() { canvas.requestPointerLock?.(); canvas.focus(); audio.start(); }
 $('go').addEventListener('click', startWalk);
-canvas.addEventListener('click', () => { if (renderer && !locked) startWalk(); });
+function bindCanvas() { canvas.addEventListener('click', () => { if (renderer && !locked) startWalk(); }); }
+bindCanvas();
 addEventListener('resize', () => renderer?.resize());
 
 // ---------- Câmera de bancada (para capturas e testes) ----------
@@ -203,7 +227,7 @@ function frame(now) {
     const hh = Math.floor(state.hour), mm = Math.floor((state.hour - hh) * 60);
     $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
     if (state.perf) {
-      $('perf').textContent = `${(1000 * avgDt).toFixed(1)} ms (${(1 / avgDt).toFixed(0)} fps)\nGPU ${renderer.gpuMsAvg.toFixed(2)} ms\nescala ${renderer.scale.toFixed(2)}  ${renderer.rw}×${renderer.rh}\nchunks ${renderer.drawStats.chunks}`;
+      $('perf').textContent = `${(1000 * avgDt).toFixed(1)} ms (${(1 / avgDt).toFixed(0)} fps)\n${renderer.backend === 'webgl2' ? 'WebGL2' : 'WebGPU'}  GPU ${renderer.gpuMsAvg ? renderer.gpuMsAvg.toFixed(2) + ' ms' : 'n/d'}\nescala ${renderer.scale.toFixed(2)}  ${renderer.rw}×${renderer.rh}\nchunks ${renderer.drawStats.chunks}`;
     }
   }
 }
@@ -211,7 +235,6 @@ function frame(now) {
 // ---------- Boot ----------
 async function boot() {
   try {
-    if (!navigator.gpu) throw new Error('Este navegador não expõe WebGPU (navigator.gpu ausente).');
     setStatus('Esculpindo as montanhas…', 0.02);
     terrain = await generateTerrain((p) => setStatus('Esculpindo as montanhas…', 0.05 + p * 0.75), () => new Promise((r) => setTimeout(r, 0)));
     setStatus('Preparando a GPU…', 0.85);
@@ -238,7 +261,11 @@ async function boot() {
       { name: 'marmots', lods: [M.marmotMesh()], instances: lm.marmots.data(), dist: [9e9, 9e9, 9e9], radius: 0.6 },
     ];
     setStatus('Preparando a GPU…', 0.9);
-    renderer = await Renderer.create(canvas, terrain.data, { scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models, off: params.get('off') || '' });
+    const made = await createRenderer(models, terrain.data);
+    renderer = made.r;
+    $('mode').textContent = renderer.backend === 'webgl2'
+      ? 'Modo: WebGL2 (compatível)' + (made.why ? ' — WebGPU indisponível: ' + made.why : '')
+      : 'Modo: WebGPU';
     ground = { height: (x, z) => heightAt(terrain.data, x, z), normalY: (x, z) => normalYAt(terrain.data, x, z) };
     const tr = terrain.trail, dx = tr.x[12] - tr.x[0], dz = tr.z[12] - tr.z[0];
     walker = createWalker(ground, tr.x[0], tr.z[0], Math.atan2(-dx, -dz));
@@ -256,7 +283,7 @@ async function boot() {
       setStatus('Clique para entrar na trilha.');
     }
     window.__walk = {
-      ready: true, renderer, walker, state, weather, cam,
+      ready: true, backend: renderer.backend, renderer, walker, state, weather, cam,
       startRecording() { frameN = 0; recording = true; renderer.gpuSamples.length = 0; renderer.recording = true; },
       stopRecording() { recording = false; renderer.recording = false; return { frames: Array.from(frameLog.subarray(1, frameN)), cpu: Array.from(cpuLog.subarray(1, frameN)), gpu: renderer.gpuSamples.slice() }; },
       setHour(h) { state.hour = h; state.timeFlow = 0; },
@@ -271,4 +298,10 @@ async function boot() {
     };
   } catch (e) { showError(e); window.__walkError = String(e && e.message || e); }
 }
+const gfxSel = $('gfx');
+gfxSel.value = ['auto', 'gpu', 'gl'].includes(gfxPref) ? gfxPref : 'auto';
+gfxSel.addEventListener('change', () => {
+  try { localStorage.setItem('walk.gfx', gfxSel.value); } catch { /* armazenamento bloqueado */ }
+  const u = new URL(location.href); u.searchParams.delete('gfx'); location.href = u.toString();   // recarrega: o canvas não troca de API
+});
 boot();
