@@ -62,8 +62,8 @@ test('gerador de grama: estável, dentro do raio, dentro do limite e sem NaN', (
 });
 
 test('densidade de grama: rocha íngreme, neve alta e margem não têm grama', () => {
-  assert.equal(grassDensity(1900, 0.4, 0, 0), 0);
-  assert.equal(grassDensity(2800, 0.95, 0, 0), 0);
+  assert.ok(grassDensity(2600, 0.3, 0, 0) < 0.01);
+  assert.ok(grassDensity(3200, 0.95, 0, 0) < 1e-6);
   assert.ok(grassDensity(1900, 0.97, 0, 0) > 0.9);
   assert.ok(grassDensity(1900, 0.97, 1, 0) < 0.05);
 });

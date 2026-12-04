@@ -5,9 +5,9 @@ precision highp float; precision highp int; precision highp sampler2D;
 layout(std140) uniform Globals {
   mat4 viewProj; mat4 invViewProj;
   vec4 cam; vec4 sun; vec4 sunCol; vec4 zenith; vec4 horizon; vec4 ambient; vec4 ground; vec4 screen; vec4 world; vec4 misc;
-  vec4 planes[6];
+  vec4 planes[6]; vec4 lake;
 } G;
-uniform sampler2D uTerr; uniform sampler2D uAux; uniform sampler2D uLow;
+uniform sampler2D uTerr; uniform sampler2D uAux; uniform sampler2D uLow; uniform sampler2D uAlb;
 `;
 
 export const FUNCS = `
@@ -57,6 +57,11 @@ vec3 applyFog(vec3 col, vec3 wp){
   return col*T+fog*(vec3(1.0)-T);
 }
 
+vec3 macroSample(vec2 p, float dist){
+  vec2 uv=p/G.world.x+0.5;
+  float lod=clamp(log2(max(dist*0.0012/(G.world.x/G.world.y),1.0)),0.0,4.0);
+  return textureLod(uAlb,uv,lod).rgb;
+}
 struct GM { vec3 alb; float snow; float grass; float rock; float wet; };
 GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   float h=wp.y;
@@ -65,8 +70,8 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   float n2=0.5; if(dist<900.0) n2=mix(0.5,vnoise(wp.xz*0.33),1.0-smoothstep(200.0,900.0,dist));
   float n3=0.5; if(fine>0.0) n3=mix(0.5, vnoise(wp.xz*5.5)*0.6+vnoise(wp.xz*17.0)*0.4, fine);
   float slope=1.0-n.y;
-  float rockBias=slope*1.7+(h-2150.0)/850.0+(n1-0.5)*0.5;
-  float rock=smoothstep(0.36,0.7,rockBias);
+  float rockBias=slope*1.7+(h-3000.0)/900.0+(n1-0.5)*0.3;
+  float rock=smoothstep(0.42,0.75,rockBias);
   vec3 lush=vec3(0.055,0.105,0.028), dry=vec3(0.150,0.140,0.052), tundra=vec3(0.115,0.105,0.062);
   vec3 grassC=mix(lush,dry,clamp(smoothstep(0.35,0.85,n1)*0.55+smoothstep(1850.0,2350.0,h)*0.55,0.0,1.0));
   grassC=mix(grassC,tundra,smoothstep(2200.0,2650.0,h));
@@ -78,26 +83,33 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   rockC*=0.85+0.3*n3;
   float scree=smoothstep(0.25,0.5,slope)*(1.0-smoothstep(0.5,0.75,slope))*smoothstep(1900.0,2500.0,h);
   rockC=mix(rockC,vec3(0.22,0.205,0.185)*(0.8+0.4*n3),scree*0.6);
-  vec3 alb=mix(grassC,rockC,rock);
+  vec3 ms=macroSample(wp.xz,dist); vec3 mc=pow(ms,vec3(2.2));
+  float ml=max(dot(mc,vec3(0.2126,0.7152,0.0722)),1e-4);
+  float veg=smoothstep(0.012,0.075,ms.g-max(ms.r,ms.b)*0.97);
+  float mx=max(ms.r,max(ms.g,ms.b)), mn=min(ms.r,min(ms.g,ms.b));
+  float photoSnow=smoothstep(0.66,0.82,mn)*(1.0-smoothstep(0.07,0.18,mx-mn));
+  vec3 mcn=mc*(pow(ml,0.85)*0.8/ml)*mix(0.46,0.95,photoSnow);
+  vec3 alb=mix(mix(grassC,rockC,rock),mcn*(0.78+0.44*n3),0.9);
   float snowline=2680.0-800.0*G.horizon.w+(n1-0.5)*300.0;
   float above=smoothstep(snowline,snowline+260.0,h+(n2-0.5)*40.0);
   float hold=1.0-smoothstep(0.32,0.72,slope+(n2-0.5)*0.18);
   float dust=above*(1.0-hold)*0.28*smoothstep(0.55,0.9,n3+n2*0.5);
-  float snow=clamp(above*hold+dust,0.0,1.0);
+  float snowProc=clamp(above*hold+dust,0.0,1.0)*smoothstep(0.04,0.4,G.horizon.w);
+  float snow=max(snowProc,photoSnow);
   vec3 snowC=mix(vec3(0.62,0.67,0.75),vec3(0.80,0.83,0.90),n3);
   float glacier=smoothstep(2950.0,3150.0,h)*(1.0-smoothstep(0.12,0.3,slope))*smoothstep(0.35,0.6,n1);
   float crev=smoothstep(0.78,0.9,abs(sin(wp.x*0.05+n1*9.0)*sin(wp.z*0.043-n2*6.0)));
   vec3 iceC=mix(vec3(0.42,0.62,0.78),vec3(0.14,0.30,0.46),crev*fine);
-  alb=mix(alb,mix(snowC,iceC,glacier*0.7),snow);
+  alb=mix(alb,mix(snowC,iceC,glacier*0.7),snowProc);
   float tm=tf.y*(1.0-snow*0.7);
   vec3 dirt=mix(vec3(0.17,0.125,0.078),vec3(0.115,0.088,0.058),n2);
   dirt=mix(dirt,vec3(0.22,0.20,0.17),smoothstep(0.62,0.8,n3)*0.7);
   dirt*=0.8+0.4*n3;
   alb=mix(alb,dirt,smoothstep(0.05,0.85,tm));
-  float dh=h-G.world.w, shore=1.0-smoothstep(0.0,2.2,dh);
+  float dh=h-G.world.w, shore=(1.0-smoothstep(0.0,2.2,dh))*(1.0-smoothstep(G.lake.z,G.lake.z+6.0,distance(wp.xz,G.lake.xy)));
   alb=mix(alb,mix(vec3(0.07,0.065,0.06),vec3(0.19,0.175,0.155),n3),shore*0.9);
   GM gm; gm.alb=alb; gm.snow=snow; gm.rock=rock; gm.wet=shore;
-  gm.grass=(1.0-rock)*(1.0-snow)*(1.0-smoothstep(2250.0,2550.0,h+(n1-0.5)*120.0))*(1.0-smoothstep(0.1,0.8,tf.y))*(1.0-shore)*(1.0-tf.z*0.75);
+  gm.grass=(1.0-rock)*(1.0-snow)*(1.0-smoothstep(2650.0,2950.0,h+(n1-0.5)*120.0))*mix(0.12,1.0,veg)*(1.0-smoothstep(0.1,0.8,tf.y))*(1.0-shore)*(1.0-tf.z*0.75);
   return gm;
 }
 `;
@@ -190,7 +202,7 @@ void main(){
 export const WATER_VS = HEAD + FUNCS + `
 out vec3 vWp;
 const vec2 C[6]=vec2[6](vec2(-1,-1),vec2(1,-1),vec2(-1,1),vec2(1,-1),vec2(1,1),vec2(-1,1));
-void main(){ float h=G.world.x*0.5; vec2 c=C[gl_VertexID]; vWp=vec3(c.x*h,G.world.w,c.y*h); gl_Position=G.viewProj*vec4(vWp,1.0); }`;
+void main(){ float h=G.lake.z+4.0; vec2 c=C[gl_VertexID]; vWp=vec3(G.lake.x+c.x*h,G.world.w,G.lake.y+c.y*h); gl_Position=G.viewProj*vec4(vWp,1.0); }`;
 export const WATER_FS = HEAD + FUNCS + `
 in vec3 vWp; out vec4 oCol;
 vec3 groundShade(vec3 p){
@@ -209,7 +221,7 @@ vec3 waterNormal(vec2 p,float t,float wind){
 }
 void main(){
   vec3 wp=vWp; float depth=wp.y-terrainH(wp.xz);
-  if(depth<=0.0) discard;
+  if(depth<=0.0||distance(wp.xz,G.lake.xy)>G.lake.z) discard;
   vec3 V=normalize(G.cam.xyz-wp); float dist=distance(G.cam.xyz,wp);
   vec3 n=waterNormal(wp.xz,G.cam.w,G.ground.w);
   n=normalize(mix(n,vec3(0.0,1.0,0.0),smoothstep(150.0,1500.0,dist)));
@@ -357,7 +369,7 @@ precision highp float; precision highp sampler2D;
 layout(std140) uniform Globals {
   mat4 viewProj; mat4 invViewProj;
   vec4 cam; vec4 sun; vec4 sunCol; vec4 zenith; vec4 horizon; vec4 ambient; vec4 ground; vec4 screen; vec4 world; vec4 misc;
-  vec4 planes[6];
+  vec4 planes[6]; vec4 lake;
 } G;
 uniform sampler2D uHdr;
 in vec2 vNdc; out vec4 oCol;

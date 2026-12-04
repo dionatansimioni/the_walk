@@ -6,3 +6,5 @@ shots/
 .env.*
 .DS_Store
 .certs/
+data/raw/
+data/cache/

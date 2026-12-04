@@ -3,13 +3,13 @@
 // material do terreno simplificado; reflexo da água com menos passos.
 import * as S from './glsl.js';
 import { VERT_FLOATS } from './mesh.js';
-import { WORLD, N, CELL, WATER_LEVEL } from './terrain.js';
+import { WORLD, N, CELL, WATER_LEVEL, LAKE } from './terrain.js';
 import { ChunkSet, makeChunkMesh, LOD_CELLS } from './chunks.js';
 import { perspectiveRevInf, viewFromEuler, mul, invert, frustumPlanes, sphereVisible } from './mat4.js';
 import { bakeGradients, LowBake, LOW } from './cpubake.js';
 import { GrassGen, TUFT_FLOATS } from './grassgen.js';
 
-const GLOBALS_FLOATS = 96;
+const GLOBALS_FLOATS = 100;
 const NEAR = 0.15;
 const SHADOW_ROWS_PER_FRAME = 2;
 
@@ -34,7 +34,7 @@ function program(gl, label, vs, fs) {
   const bi = gl.getUniformBlockIndex(p, 'Globals');
   if (bi !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, bi, 0);
   gl.useProgram(p);
-  for (const [n, u] of [['uTerr', 0], ['uAux', 1], ['uLow', 2], ['uHdr', 3]]) { const loc = gl.getUniformLocation(p, n); if (loc) gl.uniform1i(loc, u); }
+  for (const [n, u] of [['uTerr', 0], ['uAux', 1], ['uLow', 2], ['uHdr', 3], ['uAlb', 4]]) { const loc = gl.getUniformLocation(p, n); if (loc) gl.uniform1i(loc, u); }
   return p;
 }
 
@@ -154,6 +154,15 @@ export class GLRenderer {
     this.low.bakeVisibility();
     this.lowTex = tex(2, LOW, LOW, gl.RG8, gl.RG, gl.UNSIGNED_BYTE, this.low.rg, gl.LINEAR);
 
+    // Fotografia aérea (cor de base do solo) com mipmaps gerados na CPU.
+    const lv = this.opts.albedo;
+    gl.activeTexture(gl.TEXTURE4); this.albTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.albTex);
+    gl.texStorage2D(gl.TEXTURE_2D, lv.length, gl.RGBA8, lv[0].width, lv[0].height);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    lv.forEach((bm, i) => gl.texSubImage2D(gl.TEXTURE_2D, i, 0, 0, bm.width, bm.height, gl.RGBA, gl.UNSIGNED_BYTE, bm));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
     // Terreno em chunks: um VAO por LOD.
     this.chunks = new ChunkSet(this.terrainData);
     this.lodVao = LOD_CELLS.map((n) => {
@@ -168,7 +177,7 @@ export class GLRenderer {
     gl.bindVertexArray(null);
 
     // Grama: lista de tufos gerada na CPU.
-    this.grass = new GrassGen(this.terrainData);
+    this.grass = new GrassGen(this.terrainData, 40000, this.opts.rgb);
     this.grassVao = gl.createVertexArray(); gl.bindVertexArray(this.grassVao);
     this.grassBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.grassBuf);
     gl.bufferData(gl.ARRAY_BUFFER, this.grass.max * TUFT_FLOATS * 4, gl.DYNAMIC_DRAW);
@@ -248,6 +257,7 @@ export class GLRenderer {
     g[64] = WORLD; g[65] = N; g[66] = CELL; g[67] = WATER_LEVEL;
     g[68] = sky.exposure; g[69] = sky.alpenglow; g[70] = LOW; g[71] = 1;
     g.set(this.planes, 72);
+    g[96] = LAKE.x; g[97] = LAKE.z; g[98] = LAKE.r; g[99] = 0;
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, g);
 
     // Sombra do relevo (CPU, em faixas): o 1º ciclo é feito inteiro de uma vez.

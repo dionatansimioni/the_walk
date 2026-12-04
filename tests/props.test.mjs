@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateTerrain, heightAt, trailAt, trailDistAt, normalYAt, WATER_LEVEL, HALF } from '../src/terrain.js';
+import { heightAt, trailAt, trailDistAt, normalYAt, waterDepthAt, HALF } from '../src/terrain.js';
+import { loadTerrain } from '../tools/assets-node.mjs';
 import { placeLandmarks, placeTrees, placeRocks, INST_FLOATS } from '../src/props.js';
 
-const { data, trail } = await generateTerrain();
+const { data, trail } = await loadTerrain();
 const lm = placeLandmarks(data, trail);
 const trees = placeTrees(data, lm.exclusions);
 const rocks = placeRocks(data, lm.exclusions);
@@ -14,7 +15,7 @@ test('há árvores em número razoável e todas dentro do mundo, acima d\'água'
   assert.ok(trees.n > 8000 && trees.n < 140000, `árvores: ${trees.n}`);
   each(trees, (t) => {
     assert.ok(Math.abs(t[0]) < HALF && Math.abs(t[2]) < HALF);
-    assert.ok(t[1] > WATER_LEVEL, 'árvore na água');
+    assert.equal(waterDepthAt(data, t[0], t[2]), 0, 'árvore na água');
     assert.ok(t[3] > 0.2 && t[3] < 2);
   });
 });

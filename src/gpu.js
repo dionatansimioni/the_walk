@@ -13,11 +13,11 @@ import MODEL from './shaders/model.wgsl';
 import WATER from './shaders/water.wgsl';
 import { VERT_FLOATS } from './mesh.js';
 import BAKE from './shaders/bake.wgsl';
-import { WORLD, N, CELL, WATER_LEVEL } from './terrain.js';
+import { WORLD, N, CELL, WATER_LEVEL, LAKE } from './terrain.js';
 import { ChunkSet, makeChunkMesh, LOD_CELLS, CHUNKS } from './chunks.js';
 import { perspectiveRevInf, viewFromEuler, mul, invert, frustumPlanes } from './mat4.js';
 
-export const GLOBALS_FLOATS = 96;
+export const GLOBALS_FLOATS = 100;
 const COLOR_FMT = 'rgba16float';
 const DEPTH_FMT = 'depth32float';
 const NEAR = 0.15;
@@ -144,12 +144,20 @@ export class Renderer {
     d.queue.writeBuffer(this.terrBuf, 0, this.terrainData);
     this.auxBuf = d.createBuffer({ label: 'aux', size: N * N * 16, usage: S | U.COPY_DST });
 
+    // Fotografia aérea (cor de base do solo) com mipmaps gerados na CPU.
+    const levels = this.opts.albedo;
+    this.albedoTex = d.createTexture({ label: 'albedo', size: [levels[0].width, levels[0].height], mipLevelCount: levels.length, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    levels.forEach((bm, i) => d.queue.copyExternalImageToTexture({ source: bm }, { texture: this.albedoTex, mipLevel: i }, [bm.width, bm.height]));
+    this.albedoSampler = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+
     // ---- Layouts ----
     const V = GPUShaderStage.VERTEX, F = GPUShaderStage.FRAGMENT, C = GPUShaderStage.COMPUTE;
     this.bglRender = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: V | F | C, buffer: { type: 'uniform' } },
       { binding: 1, visibility: V | F | C, buffer: { type: 'read-only-storage' } },
       { binding: 2, visibility: V | F | C, buffer: { type: 'read-only-storage' } },
+      { binding: 3, visibility: V | F | C, texture: { sampleType: 'float' } },
+      { binding: 4, visibility: V | F | C, sampler: { type: 'filtering' } },
     ] });
     this.bglBake = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: C, buffer: { type: 'uniform' } },
@@ -161,6 +169,8 @@ export class Renderer {
       { binding: 0, resource: { buffer: this.globalsBuf } },
       { binding: 1, resource: { buffer: this.terrBuf } },
       { binding: 2, resource: { buffer: this.auxBuf } },
+      { binding: 3, resource: this.albedoTex.createView() },
+      { binding: 4, resource: this.albedoSampler },
     ] });
     this.bgBake = d.createBindGroup({ layout: this.bglBake, entries: [
       { binding: 0, resource: { buffer: this.globalsBuf } },
@@ -381,6 +391,7 @@ export class Renderer {
     g[64] = WORLD; g[65] = N; g[66] = CELL; g[67] = WATER_LEVEL;
     g[68] = sky.exposure; g[69] = sky.alpenglow; g[70] = 1; g[71] = 1;
     g.set(this.planes, 72);
+    g[96] = LAKE.x; g[97] = LAKE.z; g[98] = LAKE.r; g[99] = 0;
     d.queue.writeBuffer(this.globalsBuf, 0, g);
 
     // Terreno: seleção de chunks e upload das instâncias.

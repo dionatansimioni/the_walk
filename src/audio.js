@@ -88,7 +88,7 @@ export class WalkAudio {
     this.windHighF.frequency.setTargetAtTime(700 + wind * 1500, t, 0.3);
     this.windLowF.frequency.setTargetAtTime(220 + wind * 420, t, 0.3);
     // Água: perto do lago.
-    const dl = Math.hypot(s.x - LAKE.x, s.z - LAKE.z) - LAKE.r;
+    const dl = Math.hypot(s.x - LAKE.x, s.z - LAKE.z) - LAKE.r * 0.7;
     const water = clamp(1 - dl / 140, 0, 1);
     this.waterG.gain.setTargetAtTime(water * water * 0.16, t, 0.4);
     // Insetos.

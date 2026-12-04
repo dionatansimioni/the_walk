@@ -13,4 +13,5 @@ struct Globals {
   world: vec4f,    // WORLD, N, CELL, nível da água
   misc: vec4f,     // exposição, alpenglow, escala de sombras, qualidade
   planes: array<vec4f, 6>,
+  lake: vec4f,     // x, z do centro do lago, raio (m), 0
 }

@@ -2,7 +2,7 @@
 // Cada simulação escreve direto em Float32Array pré-alocados (formato de instância de 8 floats).
 
 import { rng, clamp } from './math.js';
-import { heightAt, normalYAt, trailAt, WATER_LEVEL, HALF } from './terrain.js';
+import { heightAt, normalYAt, trailAt, waterDepthAt, LAKE, HALF } from './terrain.js';
 import { INST_FLOATS } from './props.js';
 
 const TAU = Math.PI * 2;
@@ -38,7 +38,7 @@ export class Herd {
         if (dist < 0.6) this.wait[i] = 4 + this.r() * 14;       // chegou: pasta
         else {
           const sp = 0.32 * dt, nx = this.x[i] + (dx / dist) * sp, nz = this.z[i] + (dz / dist) * sp;
-          if (normalYAt(d, nx, nz) > 0.9 && heightAt(d, nx, nz) > WATER_LEVEL + 1 && trailAt(d, nx, nz) < 0.3) { this.x[i] = nx; this.z[i] = nz; }
+          if (normalYAt(d, nx, nz) > 0.9 && (Math.hypot(nx - LAKE.x, nz - LAKE.z) > LAKE.r + 6) && trailAt(d, nx, nz) < 0.3) { this.x[i] = nx; this.z[i] = nz; }
           else this.wait[i] = 0.5;
           // Gira suavemente em direção ao alvo (yaw: frente local +Z).
           const want = Math.atan2(dx, dz); let da = want - this.yaw[i]; da = Math.atan2(Math.sin(da), Math.cos(da));

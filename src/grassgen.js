@@ -1,7 +1,7 @@
 // Gerador de tufos de grama/flores na CPU para o renderizador WebGL2 (sem compute shaders).
 // Grade de células ancorada no mundo (os tufos não "nadam" quando a lista é refeita) e gerada
 // em faixas de linhas por quadro, com buffer duplo: o desenho usa sempre uma lista completa.
-import { heightAt, trailAt, forestAt, WATER_LEVEL } from './terrain.js';
+import { heightAt, trailAt, forestAt, WATER_LEVEL, LAKE, WORLD } from './terrain.js';
 
 export const GRASS_SPACING = 0.30;
 export const GRASS_RADIUS = 36;
@@ -15,11 +15,11 @@ function hash(ix, iz, salt) {                 // hash inteiro de célula → [0,
 }
 
 /** Densidade de grama 0..1 (versão sem ruído do material do terreno). */
-export function grassDensity(h, ny, trail, forest) {
+export function grassDensity(h, ny, trail, forest, lakeD = 1e9, veg = 1) {
   const slope = 1 - ny;
-  const rock = smooth(0.36, 0.7, slope * 1.7 + (h - 2150) / 850);
-  const shore = 1 - smooth(0, 2.2, h - WATER_LEVEL);
-  return (1 - rock) * (1 - smooth(2250, 2550, h)) * (1 - smooth(0.1, 0.8, trail)) * (1 - shore) * (1 - forest * 0.75);
+  const rock = smooth(0.42, 0.75, slope * 1.7 + (h - 3000) / 900);
+  const shore = lakeD < LAKE.r + 6 ? 1 - smooth(0, 2.2, h - WATER_LEVEL) : 0;
+  return (1 - rock) * (1 - smooth(2650, 2950, h)) * (0.12 + 0.88 * veg) * (1 - smooth(0.1, 0.8, trail)) * (1 - shore) * (1 - forest * 0.75);
 }
 
 export class GrassGen {
@@ -60,7 +60,13 @@ export class GrassGen {
         const ny = 1 / Math.sqrt(1 + (gxh / 0.6) ** 2 + (gzh / 0.6) ** 2);
         if (ny < 0.62) continue;
         const trail = trailAt(data, gx, gz), forest = forestAt(data, gx, gz);
-        const dens = grassDensity(h, ny, trail, forest);
+        let veg = 1, pr = 0, pg = 0, pb = 0;
+        if (this.rgb) {                       // cor e vegetação reais, lidas da fotografia aérea
+          const S = this.rgb.width, px = Math.min(S - 1, Math.max(0, Math.floor((gx / WORLD + 0.5) * S))), pz = Math.min(S - 1, Math.max(0, Math.floor((gz / WORLD + 0.5) * S)));
+          const k = (pz * S + px) * 4; pr = this.rgb.data[k] / 255; pg = this.rgb.data[k + 1] / 255; pb = this.rgb.data[k + 2] / 255;
+          veg = smooth(0.012, 0.075, pg - Math.max(pr, pb) * 0.97);
+        }
+        const dens = grassDensity(h, ny, trail, forest, Math.hypot(gx - LAKE.x, gz - LAKE.z), veg);
         const r4 = hash(ix, iz, 4);
         if (r4 > dens) continue;
         const boost = 1 + smooth(12, R, dist) * 1.6;
@@ -70,7 +76,11 @@ export class GrassGen {
         const dry = Math.min(1, smooth(0.35, 0.85, n1) * 0.55 + smooth(1850, 2350, h) * 0.55), tun = smooth(2200, 2650, h);
         let cr = 0.055 + (0.150 - 0.055) * dry, cg = 0.105 + (0.140 - 0.105) * dry, cb = 0.028 + (0.052 - 0.028) * dry;
         cr += (0.115 - cr) * tun; cg += (0.105 - cg) * tun; cb += (0.062 - cb) * tun;
-        const k = (0.7 + 0.5 * n1) * 1.45, fo = 1 - forest * 0.6;
+        if (this.rgb) {                       // aproxima o albedo do shader: foto linearizada × 0.46, realçada
+          const lr = Math.pow(pr, 2.2) * 0.46 * 1.45, lg = Math.pow(pg, 2.2) * 0.46 * 1.45, lb = Math.pow(pb, 2.2) * 0.46 * 1.45;
+          cr = cr * 0.25 + lr * 0.75; cg = cg * 0.25 + lg * 0.75; cb = cb * 0.25 + lb * 0.75;
+        }
+        const k = (0.7 + 0.5 * n1) * (this.rgb ? 1 : 1.45), fo = 1 - forest * 0.6;
         const t1 = 0.70 + 0.5 * r4, t3 = 0.55 + 0.35 * hash(ix, iz, 6), o = this.count++ * TUFT_FLOATS;
         back[o] = gx; back[o + 1] = h; back[o + 2] = gz; back[o + 3] = hs;
         back[o + 4] = Math.min(0.5, cr * k * t1 * fo + 0.004); back[o + 5] = Math.min(0.5, cg * k * fo + 0.012); back[o + 6] = Math.min(0.5, cb * k * t3 * fo);

@@ -1,5 +1,8 @@
 // Ponto de entrada: carrega o mundo, liga entrada/HUD e roda o laço de simulação + render.
-import { generateTerrain, heightAt, normalYAt } from './terrain.js';
+import { generateTerrain, heightAt, normalYAt, waterDepthAt } from './terrain.js';
+import heightsZ from '../assets/world/heights.z';
+import albedoJpg from '../assets/world/albedo.jpg';
+import { loadAlbedo } from './world.js';
 import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
@@ -56,8 +59,9 @@ function showError(e) {
 }
 
 /** Cria o renderizador conforme a preferência; em 'auto', cai para WebGL2 se o WebGPU faltar, falhar ou for por software. */
-async function createRenderer(models, data) {
-  const base = { scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models, off: params.get('off') || '' };
+async function createRenderer(models, world) {
+  const data = world.data;
+  const base = { albedo: world.albedo, rgb: world.rgb, scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models, off: params.get('off') || '' };
   let why = '';
   if (gfxPref !== 'gl') {
     try {
@@ -268,7 +272,10 @@ function frame(now) {
 async function boot() {
   try {
     setStatus('Esculpindo as montanhas…', 0.02);
-    terrain = await generateTerrain((p) => setStatus('Esculpindo as montanhas…', 0.05 + p * 0.75), () => new Promise((r) => setTimeout(r, 0)));
+    setStatus('Lendo a fotografia aérea…', 0.03);
+    const alb = await loadAlbedo(albedoJpg);
+    terrain = await generateTerrain({ heightsZ, rgb: alb.rgb }, (p) => setStatus('Esculpindo as montanhas…', 0.1 + p * 0.7), () => new Promise((r) => setTimeout(r, 0)));
+    terrain.albedo = alb.levels; terrain.rgb = alb.rgb;
     setStatus('Preparando a GPU…', 0.85);
     setStatus('Plantando a floresta…', 0.82);
     await new Promise((r) => setTimeout(r, 0));
@@ -293,12 +300,12 @@ async function boot() {
       { name: 'marmots', lods: [M.marmotMesh()], instances: lm.marmots.data(), dist: [9e9, 9e9, 9e9], radius: 0.6 },
     ];
     setStatus('Preparando a GPU…', 0.9);
-    const made = await createRenderer(models, terrain.data);
+    const made = await createRenderer(models, terrain);
     renderer = made.r;
     $('mode').textContent = renderer.backend === 'webgl2'
       ? 'Modo: WebGL2 (compatível)' + (made.why ? ' — WebGPU indisponível: ' + made.why : '')
       : 'Modo: WebGPU';
-    ground = { height: (x, z) => heightAt(terrain.data, x, z), normalY: (x, z) => normalYAt(terrain.data, x, z) };
+    ground = { height: (x, z) => heightAt(terrain.data, x, z), normalY: (x, z) => normalYAt(terrain.data, x, z), waterDepth: (x, z) => waterDepthAt(terrain.data, x, z) };
     const tr = terrain.trail, dx = tr.x[12] - tr.x[0], dz = tr.z[12] - tr.z[0];
     walker = createWalker(ground, tr.x[0], tr.z[0], Math.atan2(-dx, -dz));
     walker.pitch = 0.02;

@@ -7,6 +7,13 @@ struct GroundMat {
   wet: f32,       // 0..1 margem molhada
 }
 
+// Cor da fotografia aérea (sRGB 0..1) em (x,z); a mip é escolhida pela distância (1 texel = 3 m).
+fn macroSample(p: vec2f, dist: f32) -> vec3f {
+  let uv = p / G.world.x + 0.5;
+  let lod = clamp(log2(max(dist * 0.0012 / (G.world.x / G.world.y), 1.0)), 0.0, 4.0);
+  return textureSampleLevel(albedoTex, albedoSamp, uv, lod).rgb;
+}
+
 fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   let h = wp.y;
   let fine = 1.0 - smoothstep(35.0, 380.0, dist);
@@ -18,8 +25,8 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   let slope = 1.0 - n.y;
 
   // ---- Rocha x grama ----
-  let rockBias = slope * 1.7 + (h - 2150.0) / 850.0 + (n1 - 0.5) * 0.5;
-  let rock = smoothstep(0.36, 0.7, rockBias);
+  let rockBias = slope * 1.7 + (h - 3000.0) / 900.0 + (n1 - 0.5) * 0.3;
+  let rock = smoothstep(0.42, 0.75, rockBias);
 
   let lush = vec3f(0.055, 0.105, 0.028);
   let dry = vec3f(0.150, 0.140, 0.052);
@@ -36,19 +43,31 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   let scree = smoothstep(0.25, 0.5, slope) * (1.0 - smoothstep(0.5, 0.75, slope)) * smoothstep(1900.0, 2500.0, h);
   rockC = mix(rockC, vec3f(0.22, 0.205, 0.185) * (0.8 + 0.4 * n3), scree * 0.6);
 
-  var alb = mix(grassC, rockC, rock);
+  // Base: a fotografia real (linearizada, com a luminância comprimida: tira parte das sombras "assadas"),
+  // modulada por detalhe procedural; o material procedural só entra como complemento.
+  let ms = macroSample(wp.xz, dist);
+  let mc = pow(ms, vec3f(2.2));
+  let ml = max(dot(mc, vec3f(0.2126, 0.7152, 0.0722)), 1e-4);
+  let mcn0 = mc * (pow(ml, 0.85) * 0.8 / ml);
+  let veg = smoothstep(0.012, 0.075, ms.g - max(ms.r, ms.b) * 0.97);
+  let mx = max(ms.r, max(ms.g, ms.b)); let mn = min(ms.r, min(ms.g, ms.b));
+  let photoSnow = smoothstep(0.66, 0.82, mn) * (1.0 - smoothstep(0.07, 0.18, mx - mn));
+  // A foto já contém a iluminação do dia em que foi tirada: reduz para albedo (neve fica mais clara).
+  let mcn = mcn0 * mix(0.46, 0.95, photoSnow);
+  var alb = mix(mix(grassC, rockC, rock), mcn * (0.78 + 0.44 * n3), 0.9);
 
   // ---- Neve e gelo ----
   let snowline = 2680.0 - 800.0 * G.horizon.w + (n1 - 0.5) * 300.0;
   let above = smoothstep(snowline, snowline + 260.0, h + (n2 - 0.5) * 40.0);
   let hold = 1.0 - smoothstep(0.32, 0.72, slope + (n2 - 0.5) * 0.18);
   let dust = above * (1.0 - hold) * 0.28 * smoothstep(0.55, 0.9, n3 + n2 * 0.5);   // poeira nas paredes
-  let snow = clamp(above * hold + dust, 0.0, 1.0);
+  let snowProc = clamp(above * hold + dust, 0.0, 1.0) * smoothstep(0.04, 0.4, G.horizon.w);   // neve do clima
+  let snow = max(snowProc, photoSnow);
   let snowC = mix(vec3f(0.62, 0.67, 0.75), vec3f(0.80, 0.83, 0.90), n3);
   let glacier = smoothstep(2950.0, 3150.0, h) * (1.0 - smoothstep(0.12, 0.3, slope)) * smoothstep(0.35, 0.6, n1);
   let crev = smoothstep(0.78, 0.9, abs(sin(wp.x * 0.05 + n1 * 9.0) * sin(wp.z * 0.043 - n2 * 6.0)));
   let iceC = mix(vec3f(0.42, 0.62, 0.78), vec3f(0.14, 0.30, 0.46), crev * fine);
-  alb = mix(alb, mix(snowC, iceC, glacier * 0.7), snow);
+  alb = mix(alb, mix(snowC, iceC, glacier * 0.7), snowProc);
 
   // ---- Trilha (terra batida com cascalho) ----
   let tm = tf.y * (1.0 - snow * 0.7);
@@ -59,7 +78,7 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
 
   // ---- Margem do lago ----
   let dh = h - G.world.w;
-  let shore = 1.0 - smoothstep(0.0, 2.2, dh);
+  let shore = (1.0 - smoothstep(0.0, 2.2, dh)) * (1.0 - smoothstep(G.lake.z, G.lake.z + 6.0, distance(wp.xz, G.lake.xy)));
   let pebble = mix(vec3f(0.07, 0.065, 0.06), vec3f(0.19, 0.175, 0.155), n3);
   alb = mix(alb, pebble, shore * 0.9);
 
@@ -68,7 +87,7 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   gm.snow = snow;
   gm.rock = rock;
   gm.wet = shore;
-  gm.grass = (1.0 - rock) * (1.0 - snow) * (1.0 - smoothstep(2250.0, 2550.0, h + (n1 - 0.5) * 120.0)) *
+  gm.grass = (1.0 - rock) * (1.0 - snow) * (1.0 - smoothstep(2650.0, 2950.0, h + (n1 - 0.5) * 120.0)) * mix(0.12, 1.0, veg) *
              (1.0 - smoothstep(0.1, 0.8, tf.y)) * (1.0 - shore) * (1.0 - tf.z * 0.75);
   return gm;
 }

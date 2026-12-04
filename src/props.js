@@ -2,7 +2,7 @@
 // Instância = 8 floats: x, y, z, escala | yaw, tinta(0..1), balanço ao vento (0/1), escala Y (0 = 1).
 
 import { rng, smoothstep } from './math.js';
-import { WORLD, HALF, WATER_LEVEL, heightAt, normalYAt, trailAt, trailDistAt, forestAt } from './terrain.js';
+import { WORLD, HALF, LAKE, waterDepthAt, heightAt, normalYAt, trailAt, trailDistAt, forestAt } from './terrain.js';
 
 export const INST_FLOATS = 8;
 const MAX_TREES = 140000, MAX_ROCKS = 40000;
@@ -31,7 +31,7 @@ function findFlat(data, x0, z0, maxR, minNy = 0.985, avoidTrail = 12) {
     for (let a = 0; a < 12; a++) {
       const ang = (a / 12) * Math.PI * 2 + r, x = x0 + Math.cos(ang) * r, z = z0 + Math.sin(ang) * r;
       if (normalYAt(data, x, z) < minNy) continue;
-      if (heightAt(data, x, z) < WATER_LEVEL + 3) continue;
+      if (nearLake(x, z, 12)) continue;
       if (trailAt(data, x, z) > 0 || Math.abs(x) > HALF * 0.9) continue;
       let ok = true;
       for (const o of [[8, 0], [-8, 0], [0, 8], [0, -8]]) if (normalYAt(data, x + o[0], z + o[1]) < minNy - 0.02) ok = false;
@@ -102,6 +102,7 @@ export function placeLandmarks(data, trail) {
   return { chalets, signs, benches, crosses, marmots, fences, chaletSpots, exclusions };
 }
 
+const nearLake = (x, z, m) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + m;
 const inExcl = (ex, x, z) => { for (const e of ex) { const dx = x - e[0], dz = z - e[1]; if (dx * dx + dz * dz < e[2] * e[2]) return true; } return false; };
 
 /** Pinheiros/abetos: grade jitterada guiada pela densidade de floresta do mapa. */
@@ -129,7 +130,7 @@ export function placeRocks(data, exclusions) {
   for (let n = 0; n < 220000 && list.n < MAX_ROCKS; n++) {
     const x = (r() - 0.5) * WORLD * 0.96, z = (r() - 0.5) * WORLD * 0.96;
     const y = heightAt(data, x, z);
-    if (y < WATER_LEVEL - 0.5) continue;
+    if (waterDepthAt(data, x, z) > 0.2) continue;
     const ny = normalYAt(data, x, z), slope = 1 - ny;
     if (ny < 0.55) continue;                                   // paredões: sem pedras soltas "flutuando"
     const high = smoothstep(1900, 2700, y);

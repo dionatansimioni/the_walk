@@ -4,7 +4,7 @@
 // respiração), contato com o chão suavizado e bloqueio por encostas íngremes/água.
 
 import { clamp } from './math.js';
-import { HALF, WATER_LEVEL } from './terrain.js';
+import { HALF } from './terrain.js';
 
 export const EYE_HEIGHT = 1.68;
 export const WALK_SPEED = 1.45;      // m/s — passo de caminhada contemplativa
@@ -66,7 +66,7 @@ export function updateWalker(w, dt, fwd, strafe, run) {
   } else {
     w.grade = 0;
   }
-  const depth = Math.max(0, WATER_LEVEL - w.groundY);
+  const depth = g.waterDepth ? g.waterDepth(w.x, w.z) : 0;
   w.wading = clamp(depth / MAX_WADE, 0, 1);
   target *= 1 - 0.55 * w.wading;
 
@@ -136,6 +136,6 @@ export function updateWalker(w, dt, fwd, strafe, run) {
 
 function walkable(g, x, z) {
   if (g.normalY(x, z) < MIN_NORMAL_Y) return false;
-  return WATER_LEVEL - g.height(x, z) < MAX_WADE;
+  return (g.waterDepth ? g.waterDepth(x, z) : 0) < MAX_WADE;
 }
 

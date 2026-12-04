@@ -7,11 +7,11 @@ struct VOut {
 
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> VOut {
-  // Quad cobrindo o mundo todo: o teste de profundidade o esconde onde o terreno está acima da água.
+  // Quad só em volta do lago: o teste de profundidade o esconde onde o terreno está acima da água.
   var c = array<vec2f, 6>(vec2f(-1, -1), vec2f(1, -1), vec2f(-1, 1), vec2f(1, -1), vec2f(1, 1), vec2f(-1, 1));
-  let h = G.world.x * 0.5;
+  let h = G.lake.z + 4.0;
   var o: VOut;
-  o.wp = vec3f(c[vi].x * h, G.world.w, c[vi].y * h);
+  o.wp = vec3f(G.lake.x + c[vi].x * h, G.world.w, G.lake.y + c[vi].y * h);
   o.pos = G.viewProj * vec4f(o.wp, 1.0);
   return o;
 }
@@ -46,7 +46,7 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let wp = i.wp;
   let floorH = terrainH(wp.xz);
   let depth = wp.y - floorH;
-  if (depth <= 0.0) { discard; }
+  if (depth <= 0.0 || distance(wp.xz, G.lake.xy) > G.lake.z) { discard; }
 
   let V = normalize(G.cam.xyz - wp);
   let dist = distance(G.cam.xyz, wp);

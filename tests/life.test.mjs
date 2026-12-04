@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateTerrain, heightAt, HALF } from '../src/terrain.js';
+import { heightAt, HALF, LAKE } from '../src/terrain.js';
+import { loadTerrain } from '../tools/assets-node.mjs';
 import { placeLandmarks } from '../src/props.js';
 import { Herd, Birds, Butterflies } from '../src/life.js';
 import { surfaceAt, meadowAt, SURFACE } from '../src/surface.js';
 
-const { data, trail } = await generateTerrain();
+const { data, trail } = await loadTerrain();
 const lm = placeLandmarks(data, trail);
 
 test('vacas: ficam no pasto (sem água, sem paredes) após 10 min simulados', () => {
@@ -44,9 +45,9 @@ test('borboletas: seguem a câmera e voam baixo sobre o chão', () => {
 
 test('piso: trilha=cascalho, lago=água, cume nevado=neve, mundo tem prado e rocha', () => {
   assert.equal(surfaceAt(data, trail.x[50], trail.z[50]), SURFACE.GRAVEL);
-  assert.equal(surfaceAt(data, -1020, 1180), SURFACE.WATER);
+  assert.equal(surfaceAt(data, LAKE.x, LAKE.z), SURFACE.WATER);
   const seen = new Set();
-  for (let i = 0; i < 3000; i++) seen.add(surfaceAt(data, (i * 47.3) % 4000 - 2000, (i * 91.7) % 4000 - 2000));
+  for (let i = 0; i < 3000; i++) seen.add(surfaceAt(data, (i * 47.3) % 8000 - 4000, (i * 91.7) % 8000 - 4000));
   assert.ok(seen.has(SURFACE.GRASS) && seen.has(SURFACE.ROCK));
   assert.ok(meadowAt(data, trail.x[5] + 8, trail.z[5]) >= 0 && meadowAt(data, 0, 0) <= 1);
 });

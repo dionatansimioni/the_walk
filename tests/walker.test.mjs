@@ -51,10 +51,10 @@ test('paredes íngremes bloqueiam o avanço', () => {
 });
 
 test('água funda bloqueia; água rasa é permitida e retarda', () => {
-  const deep = { height: (x, z) => (z < -5 ? WATER_LEVEL - 3 : 2000), normalY: () => 1 };
+  const deep = { height: (x, z) => (z < -5 ? WATER_LEVEL - 3 : 2000), normalY: () => 1, waterDepth: (x, z) => (z < -5 ? 3 : 0) };
   const w = createWalker(deep, 0, 0); run(w, 20);
   assert.ok(w.z > -5.5);
-  const shallow = { height: () => WATER_LEVEL - 0.5, normalY: () => 1 };
+  const shallow = { height: () => WATER_LEVEL - 0.5, normalY: () => 1, waterDepth: () => 0.5 };
   const s = createWalker(shallow, 0, 0); run(s, 8);
   assert.ok(s.speed < WALK_SPEED * 0.85 && s.speed > 0.3);
 });
@@ -86,8 +86,8 @@ test('parado: sem balanço de passada', () => {
 });
 
 test('limite do mundo é respeitado', () => {
-  const w = createWalker(flat, 2900, 0); w.yaw = -Math.PI / 2; run(w, 60);
-  assert.ok(Math.abs(w.x) <= 3072 * 0.9 + 1e-6);
+  const w = createWalker(flat, 4400, 0); w.yaw = -Math.PI / 2; run(w, 60);
+  assert.ok(Math.abs(w.x) <= 4608 * 0.9 + 1e-6);
 });
 
 test('sem NaN após movimento aleatório longo', () => {

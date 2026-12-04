@@ -30,7 +30,7 @@ class Heap {
 }
 
 /**
- * @param w  { world, water, height(x,z), normalY(x,z) }
+ * @param w  { world, water, lake?:{x,z,r}, height(x,z), normalY(x,z) }
  * @param cell tamanho da célula do grafo (m)
  * @returns Float32Array intercalado [x0,z0,x1,z1,...] da polilinha bruta (nós do A*), ou null.
  */
@@ -61,7 +61,7 @@ export function routePath(w, start, end, { cell = 14, maxGrade = 0.15 } = {}) {
       const vi = ui + MOVES[m][0], vj = uj + MOVES[m][1];
       if (vi < 1 || vj < 1 || vi >= M - 1 || vj >= M - 1) continue;
       const v = vj * M + vi; if (done[v]) continue;
-      if (H[v] < w.water + 5 || NY[v] < 0.6) continue;               // sem água, sem paredões
+      if (NY[v] < 0.6 || (w.lake && Math.hypot(px(vi) - w.lake.x, px(vj) - w.lake.z) < w.lake.r + 6 && H[v] < w.water + 1.5)) continue;   // sem lago, sem paredões
       const d = MOVES[m][2] * cell;
       const grade = Math.abs(H[v] - H[u]) / d;
       let cost = d * (1 + 18 * Math.max(0, grade - maxGrade * 0.55) ** 2 + 900 * Math.max(0, grade - maxGrade) ** 1);
