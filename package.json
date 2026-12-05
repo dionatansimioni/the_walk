@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "test": "node --test 'tests/*.test.mjs'",
+    "test:bench": "node tools/bench-test.mjs",
     "test:touch": "node tools/touch-test.mjs",
     "test:gpu": "node tools/gpu-test.mjs",
     "test:audio": "node tools/audio-test.mjs",

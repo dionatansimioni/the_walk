@@ -1,5 +1,5 @@
 // Ponto de entrada: carrega o mundo, liga entrada/HUD e roda o laço de simulação + render.
-import { generateTerrain, heightAt, normalYAt, waterDepthAt, LAKE } from './terrain.js';
+import { generateTerrain, heightAt, normalYAt, waterDepthAt, LAKE, WATER_LEVEL } from './terrain.js';
 import heightsZ from '../assets/world/heights.z';
 import albedoJpg from '../assets/world/albedo.jpg';
 import detailJpg from '../assets/tex/detail.jpg';
@@ -13,6 +13,8 @@ import leavesJpg from '../assets/tex/leaves.jpg';
 import fernPng from '../assets/tex/fern.png';
 import boulderBin from '../assets/models/boulder.bin';
 import deadlogBin from '../assets/models/deadlog.bin';
+import { buildShots, sampleTour, totalDuration, computeStats, BENCH_VERSION, WARMUP_S, WEATHER_IDX } from './benchmark.js';
+import { showResults, fpsSeries, resultText } from './benchui.js';
 import { TouchControls, isTouchDevice } from './touch.js';
 import benchBin from '../assets/models/bench.bin';
 import signBin from '../assets/models/sign.bin';
@@ -179,6 +181,64 @@ if (touch) {   // hora do dia e pausa no menu (no desktop são as teclas [ ] P)
   }
   $('keys').after(bar);
 }
+
+// ---------- Benchmark ----------
+const bench = { active: false };
+const BEST_KEY = 'walk.bench.best';
+const benchSpeed = +(params.get('benchspeed') || 1), benchAt = +(params.get('benchat') || 0);   // depuração: velocidade e instante inicial do passeio     // só para testes: acelera o passeio (resultado marcado como não oficial)
+function startBench() {
+  if (!renderer || !benchCtx || bench.active) return;
+  const H = +$('bpre').value, ch = renderer.canvas.height;
+  Object.assign(bench, { active: true, shots: buildShots(benchCtx), t0: 0, runT0: 0, phase: 'warm', ms: [], tt: [], shotOf: [], prevScale: renderer.scale, preset: H ? H + 'p' : 'nativa', liveT: 0, lastShot: -1 });
+  bench.total = totalDuration(bench.shots);
+  renderer.resize(H ? Math.max(0.25, Math.min(3, H / ch)) : 1);
+  Object.assign(weather, { cloud: WEATHER[WEATHER_IDX].cloud, fog: WEATHER[WEATHER_IDX].fog, snow: 0, wind: WEATHER[WEATHER_IDX].wind }); state.weatherIdx = WEATHER_IDX;
+  locked = false; touch?.show(false); free.on = false;
+  $('card').classList.add('hide'); $('bres').classList.add('hide'); $('hud').classList.remove('on'); $('toast').classList.remove('on');
+  $('bov').classList.add('on'); $('bttl').textContent = bench.shots[0].name; $('bsub').textContent = 'Pré-carregando a cena…'; $('bfade').style.opacity = 0;
+}
+function endBench(done) {
+  bench.active = false; renderer.recording = false;
+  const rw = renderer.rw, rh = renderer.rh;   // resolução usada no teste (antes de restaurar a escala)
+  $('bov').classList.remove('on'); renderer.resize(bench.prevScale); $('hud').classList.add('on');
+  if (!done) { $('card').classList.remove('hide'); $('go').hidden = false; $('go').textContent = 'Continuar'; return; }
+  const st = computeStats(bench.ms, bench.shotOf), gs = renderer.gpuSamples, gpuMs = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : 0;
+  let best = 0; try { best = +localStorage.getItem(BEST_KEY) || 0; if (st.score > best && benchSpeed === 1) { localStorage.setItem(BEST_KEY, st.score); best = st.score; } } catch {}
+  const r = { version: BENCH_VERSION, official: benchSpeed === 1 && !benchAt, ...st, perShot: st.perShot.map((p) => ({ ...p, name: bench.shots[p.shot].name })), gpuMs,
+    backend: renderer.backend === 'webgl2' ? 'WebGL2' : 'WebGPU', gpu: renderer.info || renderer.adapterInfo || 'n/d', width: rw, height: rh, preset: bench.preset,
+    duration: bench.total / benchSpeed, date: new Date().toISOString(), best };
+  bench.result = r; window.__bench = r;
+  const edges = []; let acc = 0; for (const s of bench.shots.slice(0, -1)) { acc += s.dur; edges.push(acc); }
+  showResults(r, fpsSeries(bench.tt, bench.ms), edges, $);
+}
+/** Avança o passeio por quadro: pré-carga, depois mede cada quadro (ms) até o fim. Devolve a pose da câmera. */
+function benchTick(now, dtMs) {
+  if (bench.phase === 'warm') {
+    if (!bench.t0) bench.t0 = now;
+    const p = sampleTour(bench.shots, 0); p.fade = 0;
+    $('bfade').style.opacity = Math.max(0, 1 - (now - bench.t0) / 600);
+    if (now - bench.t0 >= WARMUP_S * 1000) { bench.phase = 'run'; bench.runT0 = now; renderer.gpuSamples.length = 0; renderer.recording = true; $('bsub').textContent = 'Benchmark'; }
+    return p;
+  }
+  const t = benchAt + ((now - bench.runT0) / 1000) * benchSpeed;
+  if (t >= bench.total) { endBench(true); return sampleTour(bench.shots, bench.total); }
+  const p = sampleTour(bench.shots, t);
+  if (dtMs > 0 && bench.ms.length < 1e6 && t > 0.05) { bench.ms.push(dtMs); bench.tt.push(t / benchSpeed); bench.shotOf.push(p.shot); }
+  if (p.shot !== bench.lastShot) { bench.lastShot = p.shot; $('bttl').textContent = p.shotName; $('bsub').textContent = `Cena ${p.shot + 1} de ${bench.shots.length}`; }
+  $('bfade').style.opacity = p.fade; $('bprog').style.width = (100 * t / bench.total) + '%';
+  bench.liveT += dtMs; if (bench.liveT > 250 && dtMs > 0) { bench.liveT = 0; $('blive').textContent = `${(1000 / dtMs).toFixed(0)} fps\n${dtMs.toFixed(1)} ms`; }
+  return p;
+}
+$('bench').addEventListener('click', startBench);
+$('bagain').addEventListener('click', () => { $('bres').classList.add('hide'); startBench(); });
+$('bback').addEventListener('click', () => { $('bres').classList.add('hide'); $('card').classList.remove('hide'); });
+$('bcancel').addEventListener('click', () => endBench(false));
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && bench.active) endBench(false); });
+$('bcopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(resultText(bench.result)); toast('Resultado copiado'); } catch { toast('Não foi possível copiar'); } });
+$('bjson').addEventListener('click', () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(bench.result, null, 2)], { type: 'application/json' }));
+  a.download = `the-walk-benchmark-${bench.result.score}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
 function startWalk() {
   if (touch) {
     locked = true; $('card').classList.add('hide'); touch.show(true);
@@ -256,13 +316,15 @@ function frame(now) {
   if (recording && frameN < frameLog.length) frameLog[frameN++] = dtMs;
   avgDt += (dt - avgDt) * 0.05;
 
+  const bp = bench.active ? benchTick(now, dtMs) : null;   // benchmark: a câmera e a hora vêm do passeio
   // Hora do dia.
-  if (locked || AUTO) {
+  if (!bp && (locked || AUTO)) {
     let rate = state.paused ? 0 : state.timeFlow;
     if (keys.has('BracketRight') || keys.has('Period')) rate += 0.6;
     if (keys.has('BracketLeft') || keys.has('Comma')) rate -= 0.6;
     state.hour = (state.hour + rate * dt + 24) % 24;
   }
+  if (bp) state.hour = bp.hour;
   // Clima: aproxima suavemente do preset escolhido.
   const wt = WEATHER[state.weatherIdx], k = 1 - Math.exp(-dt / 2.5);
   weather.cloud += (wt.cloud - weather.cloud) * k; weather.fog += (wt.fog - weather.fog) * k;
@@ -270,6 +332,7 @@ function frame(now) {
   computeSky(state.hour, weather.cloud, sky);
 
   // Câmera livre: voa sem corpo simulado (o caminhante fica parado onde estava).
+  if (bp) { /* câmera do benchmark: sem física nem entrada */ } else
   if (free.on) {
     free.yaw += yawInput; free.pitch = Math.max(-1.55, Math.min(1.55, free.pitch + pitchInput)); yawInput = 0; pitchInput = 0;
     if (locked || AUTO) {
@@ -302,7 +365,10 @@ function frame(now) {
     updateWalker(walker, dt, 0, 0, false);     // parado: só assenta no chão
   }
 
-  if (free.on) {
+  if (bp) {
+    cam.ex = bp.x; cam.ey = bp.y; cam.ez = bp.z; cam.yaw = bp.yaw; cam.pitch = bp.pitch; cam.roll = 0; cam.pitchBob = 0; cam.fovKick = 0;
+    walker.x = bp.x; walker.z = bp.z;
+  } else if (free.on) {
     cam.ex = free.x; cam.ey = free.y; cam.ez = free.z; cam.yaw = free.yaw; cam.pitch = free.pitch; cam.roll = 0; cam.pitchBob = 0; cam.fovKick = 0;
   } else {
     cam.ex = walker.eyeX; cam.ey = walker.eyeY; cam.ez = walker.eyeZ;
@@ -312,7 +378,7 @@ function frame(now) {
   if (!free.on && terrain) for (const m of milestones) {
     if (!m.done && Math.hypot(walker.x - m.x, walker.z - m.z) < m.r) { m.done = true; toast(m.msg, 6000); }
   }
-  cam.time = now / 1000;
+  cam.time = bp ? bp.t + 100 : now / 1000;
   // Fauna.
   herd.update(dt); renderer.setByName.cows.update(herd.out);
   birds.update(dt, cam.time); renderer.setByName.birds.update(birds.out);
@@ -330,7 +396,7 @@ function frame(now) {
 
   // Resolução dinâmica: mantém a fluidez trocando nitidez por velocidade quando necessário.
   adaptT += dt;
-  if (adaptT > 2.5 && !params.has('fixed')) {
+  if (adaptT > 2.5 && !params.has('fixed') && !bench.active) {
     adaptT = 0;
     const ms = avgDt * 1000, target = +(params.get('fps') || 60);
     const budget = 1000 / target;
@@ -340,7 +406,7 @@ function frame(now) {
 
   // HUD a ~4 Hz.
   hudT += dt;
-  if (hudT > 0.25) {
+  if (hudT > 0.25 && !bench.active) {
     hudT = 0;
     $('alt').textContent = Math.round(free.on ? free.y : walker.groundY + EYE_HEIGHT);
     const deg = ((-(free.on ? free.yaw : walker.yaw) * 180 / Math.PI) % 360 + 360) % 360;
@@ -360,6 +426,7 @@ function frame(now) {
 
 // ---------- Boot ----------
 const milestones = [];
+let benchCtx = null;      // dados para o passeio do benchmark
 let viewpoint = null;     // fim da trilha: mirante do Riffelsee
 async function boot() {
   try {
@@ -379,6 +446,9 @@ async function boot() {
     forest.tufts = tufts; forest.rockList = rocks; window.__forest = forest;   // inspeção em ferramentas/depuração
     const kEnd = terrain.trail.len - 1;
     viewpoint = { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd] };
+    const sg = lm.signs.data(), cd = lm.crosses.data();
+    benchCtx = { trail: terrain.trail, heightAt: (x, z) => heightAt(terrain.data, x, z), waterLevel: WATER_LEVEL, lake: LAKE, viewpoint,
+      signs: Array.from({ length: lm.signs.n }, (_, i) => ({ x: sg[i * 8], z: sg[i * 8 + 2] })), cross: { x: cd[0], z: cd[2] } };
     milestones.push({ x: LAKE.x, z: LAKE.z, r: 140, msg: 'Riffelsee à vista — siga o caminho até o mirante', done: false },
       { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd], r: 22, msg: 'Riffelsee, 2757 m — sente-se e contemple o Matterhorn refletido', done: false });
     const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
@@ -432,10 +502,11 @@ async function boot() {
     $('hud').classList.add('on');
     if (state.perf) $('perf').style.display = 'block';
     requestAnimationFrame(frame);
-    if (AUTO || params.has('nostart')) {
+    if (params.has('bench')) { $('card').classList.add('hide'); startBench(); }
+    else if (AUTO || params.has('nostart')) {
       $('card').classList.add('hide');
     } else {
-      $('barWrap').hidden = true; $('go').hidden = false; $('keys').hidden = false;
+      $('barWrap').hidden = true; $('go').hidden = false; $('bench').hidden = false; $('keys').hidden = false;
       setStatus('Clique para entrar na trilha.');
     }
     window.__walk = { audio,

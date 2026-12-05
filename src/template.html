@@ -38,6 +38,28 @@
   #perf { position: fixed; right: 14px; top: 12px; font: 12px ui-monospace, monospace; color: #cfe; text-shadow: 0 1px 4px #000; white-space: pre; display: none; }
   #toast { position: fixed; left: 50%; top: 22px; transform: translate(-50%, -12px); background: rgba(14,18,26,.72); backdrop-filter: blur(10px); padding: 8px 16px; border-radius: 999px; font-size: 13px; letter-spacing: .05em; opacity: 0; transition: opacity .3s ease, transform .3s ease; pointer-events: none; }
   #toast.on { opacity: 1; transform: translate(-50%, 0); }
+  /* ---- Benchmark ---- */
+  #bov { position: fixed; inset: 0; z-index: 8; display: none; pointer-events: none; font-variant-numeric: tabular-nums; }
+  #bov.on { display: block; }
+  #bov .bar-t, #bov .bar-b { position: absolute; left: 0; right: 0; background: #000; height: max(0px, calc((100vh - 100vw / 2.39) / 2)); }
+  #bov .bar-t { top: 0; } #bov .bar-b { bottom: 0; }
+  #bov .fade { position: absolute; inset: 0; background: #000; opacity: 0; }
+  #bov .ttl { position: absolute; left: 4vw; bottom: calc(max(0px, (100vh - 100vw / 2.39) / 2) + 22px); text-shadow: 0 2px 14px rgba(0,0,0,.7); }
+  #bov .ttl small { display: block; letter-spacing: .3em; text-transform: uppercase; color: var(--dim); font-size: 11px; }
+  #bov .ttl b { font-weight: 300; font-size: clamp(18px, 3.2vw, 34px); letter-spacing: .08em; }
+  #bov .live { position: absolute; right: 4vw; top: calc(max(0px, (100vh - 100vw / 2.39) / 2) + 16px); font: 13px ui-monospace, monospace; color: #cfe; text-shadow: 0 1px 6px #000; text-align: right; white-space: pre; }
+  #bov .prog { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--accent); }
+  #bov .cancel { position: absolute; left: 14px; top: 14px; pointer-events: auto; padding: 6px 14px; font-size: 12px; background: rgba(14,18,26,.6); color: var(--fg); box-shadow: none; border: 1px solid rgba(255,255,255,.25); }
+  #bres { overflow: auto; align-items: start; } #bres .panel { margin: auto; padding: 16px 0; max-width: 720px; width: 100%; }
+  #bres .score { font-size: clamp(54px, 12vw, 104px); font-weight: 200; letter-spacing: .04em; line-height: 1; margin: 6px 0 0; color: var(--accent); }
+  #bres .tier { letter-spacing: .4em; text-transform: uppercase; color: var(--dim); margin-bottom: 18px; }
+  #bres .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 18px 0; }
+  #bres .grid div { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 8px 6px; }
+  #bres .grid b { display: block; font-size: 20px; font-weight: 500; } #bres .grid span { font-size: 11px; color: var(--dim); letter-spacing: .06em; }
+  #bres canvas#bgraph { position: static; width: 100%; height: 120px; background: rgba(255,255,255,.04); border-radius: 10px; }
+  #bres .meta { font-size: 12px; color: var(--dim); margin: 10px 0 18px; }
+  #bres .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  #bres .row button.sec, button.sec { background: rgba(255,255,255,.1); color: var(--fg); box-shadow: none; border: 1px solid rgba(255,255,255,.2); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -45,6 +67,15 @@
 <canvas id="c" tabindex="0" aria-label="Cena 3D da trilha nos Alpes"></canvas>
 <div id="hud" aria-live="off"><b id="alt">—</b> <span>m</span> &nbsp; <span id="hdg">N</span> &nbsp; <span id="clock">--:--</span> &nbsp; <span id="dest"></span></div>
 <div id="perf"></div>
+<div id="bov" aria-live="off"><div class="bar-t"></div><div class="bar-b"></div><div class="ttl"><small id="bsub">Benchmark</small><b id="bttl"></b></div><div class="live" id="blive"></div><div class="prog" id="bprog"></div><div class="fade" id="bfade"></div><button class="cancel" id="bcancel">Cancelar (Esc)</button></div>
+<div class="card hide" id="bres"><div class="panel">
+  <h1>Resultado</h1><p class="sub" id="bver"></p>
+  <div class="score" id="bscore">0</div><div class="tier" id="btier"></div>
+  <div class="grid" id="bgrid"></div>
+  <canvas id="bgraph" width="640" height="120" aria-label="Gráfico de FPS ao longo do passeio"></canvas>
+  <p class="meta" id="bmeta"></p>
+  <div class="row"><button id="bagain">Executar de novo</button><button class="sec" id="bcopy">Copiar resultado</button><button class="sec" id="bjson">Baixar JSON</button><button class="sec" id="bback">Voltar</button></div>
+</div></div>
 <div id="toast" role="status"></div>
 <div class="card" id="card">
   <div class="panel">
@@ -52,7 +83,7 @@
     <p class="sub">Uma trilha nos Alpes suíços</p>
     <div class="bar" id="barWrap"><i id="bar"></i></div>
     <p class="sub" id="status">Preparando…</p>
-    <button id="go" hidden>Começar a caminhada</button>
+    <button id="go" hidden>Começar a caminhada</button> <button id="bench" class="sec" hidden>Benchmark</button>
     <div class="keys" id="keys" hidden>
       <kbd>W A S D</kbd><span>caminhar</span>
       <kbd>Shift</kbd><span>passo mais rápido</span>
@@ -71,6 +102,8 @@
         <option value="gl">WebGL2 (compatível)</option>
       </select>
       <div class="mode" id="mode"></div>
+      <label for="bpre" style="margin-left:0">Benchmark</label>
+      <select id="bpre"><option value="720">720p</option><option value="1080" selected>1080p (padrão)</option><option value="1440">1440p</option><option value="0">Resolução nativa</option></select>
     </div>
     <p class="credits">Relevo e imagem aérea © swisstopo (Zermatt, Matterhorn) · texturas ambientCG, modelos e texturas Poly Haven e gravações da Wikimedia Commons, todos CC0 · detalhes em CREDITS.md</p>
     <div class="err" id="err" hidden></div>

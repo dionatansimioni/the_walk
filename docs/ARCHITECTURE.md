@@ -39,3 +39,7 @@ Chrome/Chromium: `chrome://flags/#enable-unsafe-webgpu` e `#enable-vulkan` (ou `
 ## Fluxo de objetos modelados no Blender
 
 `tools/blender/*.py` (headless, Cycles/OptiX) → `data/blender/*.glb` (não versionado) → `node tools/import-glb.mjs <glb> <nome> <tris-LOD0,LOD1>` → `assets/models/<nome>.bin` (formato com cor de vértice, AO assada) → `parseModel`/`toGameMesh` em `src/main.js` (`blenderModel`). Hoje: banco, placa, cruzeiro, pedras de base e pedras soltas (3 variantes). Para um objeto novo: reutilize `tools/blender/common.py` (`plank`, `rock`, `join`, `bake_ao`, `export`).
+
+## Benchmark
+
+`src/benchmark.js` (lógica pura, testada em `tests/benchmark.test.mjs`): `buildShots(ctx)` define 6 planos como funções `pose(u)` da trilha/marcos reais (câmera sempre acima do chão); `sampleTour(shots, t)` devolve pose, hora do dia e fade; `computeStats` calcula FPS médio/mín./máx. (média do 1% mais rápido)/1% piores e a pontuação. `src/benchui.js` desenha resultado e gráfico. Em `main.js`, `startBench/benchTick/endBench` assumem a câmera, fixam clima e hora, desligam a resolução dinâmica e gravam o tempo de cada quadro (rAF) após 4 s de pré-carga. Parâmetros de depuração: `benchspeed=N` (acelera; resultado marcado "não oficial"), `benchat=s` (começa no instante s). `tools/bench-test.mjs` roda nos dois backends.

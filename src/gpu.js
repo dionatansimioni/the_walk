@@ -134,6 +134,8 @@ export class Renderer {
 
   constructor(canvas, device, adapter, terrainData, opts) {
     this.canvas = canvas; this.device = device; this.adapter = adapter; this.opts = opts;
+    const ai = adapter.info || {};
+    this.info = [ai.vendor, ai.architecture, ai.description, ai.device].filter(Boolean).join(' ') || 'WebGPU';
     this.off = new Set((opts.off || '').split(',').filter(Boolean));   // depuração: ?off=grass,trees,water,sky,terrain,post
     this.terrainData = terrainData;
     this.msaa = (opts.msaa ?? 4) > 1 ? 4 : 1;   // WebGPU só aceita 1 ou 4 amostras

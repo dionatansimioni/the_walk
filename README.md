@@ -21,6 +21,17 @@ Abra `dist/index.html` em um navegador moderno (gere com `npm run build`) e cliq
 Na tela inicial há a escolha **Gráficos**: Automático, WebGPU ou WebGL2.
 Se o seu Chrome/Firefox/Vivaldi não tiver WebGPU, o modo Automático usa WebGL2 (veja `docs/ARCHITECTURE.md` para ativar WebGPU no Linux).
 
+## Benchmark
+
+Na tela inicial, **Benchmark** executa um passeio cinematográfico fixo (≈ 96 s, 6 cenas: floresta, prados floridos, sinalização, sobrevoo do vale, mirante e o Riffelsee com o Matterhorn) e mostra uma **pontuação** no final.
+Abra direto com `?bench=1` (e `?gfx=gpu|gl`). A resolução interna é escolhida na tela inicial (720p, 1080p padrão, 1440p ou nativa).
+
+- Condições fixas e determinísticas: câmera, hora do dia (10:30 → 17:30), clima e animações dependem só do tempo do passeio; resolução dinâmica desligada; 4 s de pré-carga não contam.
+- **Pontuação = 100 × (0,7 × FPS médio + 0,3 × FPS dos 1% piores quadros)**. Notas: Básico < 1500 ≤ Médio < 3000 ≤ Bom < 4500 ≤ Alto < 6000 ≤ Excelente.
+- O navegador limita a taxa à da tela (60 Hz → ≈ 6000 pontos no máximo; 120 Hz → ≈ 12000). Compare resultados com a mesma taxa de atualização, resolução e backend.
+- O resultado mostra FPS médio/mín./máx., 1% piores, tempo de quadro, GPU (quando o navegador mede), FPS por cena e um gráfico; dá para **copiar** o texto ou **baixar o JSON**. O melhor resultado fica salvo no navegador.
+- Versão do teste: `BENCH_VERSION` em `src/benchmark.js` (muda se o passeio ou a fórmula mudarem; só compare a mesma versão).
+
 ## Desenvolvimento
 
 ```bash
@@ -28,6 +39,7 @@ npm install
 npm test            # testes unitários (Node)
 npm run build       # gera dist/index.html
 npm run test:gpu    # fumaça nos dois backends (Chromium headless)
+npm run test:bench  # executa o benchmark acelerado nos dois backends
 npm run test:touch  # controles de toque (joystick, olhar, botões)
 npm run test:audio  # decodificação e reprodução das gravações
 node tools/shot.mjs nome "?gfx=gpu&nostart=1&fixed=1&trail=300,0,3&t=11" 1600 900   # captura (usa dist/)
