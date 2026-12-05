@@ -171,22 +171,25 @@ export function placeForest(data, exclusions, rgb = null) {
  * Tufos de grama fotográficos (cartões) ao longo da trilha, até `reach` m de distância dela: só onde há grama (mesma
  * densidade do gerador de lâminas), fora da água, da trilha e dos marcos. Grade jitterada de `cell` m.
  */
-export function placeTufts(data, trail, exclusions, rgb = null, { cell = 1.5, reach = 100, cap = 380000 } = {}) {
+export function placeTufts(data, trail, exclusions, rgb = null, { cell = 0.85, reach = 70, cap = 600000 } = {}) {
   const list = new InstList(cap), r = rng(8128), seen = new Set(), step = Math.max(1, Math.floor(9 / 3));
   for (let k = 0; k < trail.len && list.n < cap; k += step) {
     const cx = Math.round(trail.x[k] / cell), cz = Math.round(trail.z[k] / cell), R = Math.ceil(reach / cell);
     for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
       const gi = cx + i, gj = cz + j, key = gi * 100003 + gj;
-      if (seen.has(key)) continue; seen.add(key);
-      const x = (gi + r()) * cell, z = (gj + r()) * cell, u = r(), ang = r() * 6.283, sc = 0.8 + 0.9 * r(), tn = r();
-      if (Math.hypot(x - trail.x[k], z - trail.z[k]) > reach || Math.abs(x) > HALF * 0.96 || Math.abs(z) > HALF * 0.96) continue;
+      if (seen.has(key)) continue;
+      const gx = (gi + 0.5) * cell, gz = (gj + 0.5) * cell;
+      if (Math.hypot(gx - trail.x[k], gz - trail.z[k]) > reach) continue;   // fora do alcance deste ponto: outro ponto da trilha pode cobri-la
+      seen.add(key);
+      const x = (gi + r()) * cell, z = (gj + r()) * cell, u = r(), ang = r() * 6.283, sc = 1.0 + 1.1 * r() * r() + 0.4 * r(), tn = r();
+      if (Math.abs(x) > HALF * 0.96 || Math.abs(z) > HALF * 0.96) continue;
       const y = heightAt(data, x, z), ny = normalYAt(data, x, z);
       if (ny < 0.7 || y > 2700 || nearLake(x, z, 2) || waterDepthAt(data, x, z) !== 0) continue;
       const trl = trailAt(data, x, z), forest = forestAt(data, x, z);
       let veg = 1;
       if (rgb) { const S = rgb.width, q = (Math.min(S - 1, Math.floor((z / WORLD + 0.5) * S)) * S + Math.min(S - 1, Math.floor((x / WORLD + 0.5) * S))) * 4; veg = smoothstep(3, 20, rgb.data[q + 1] - Math.max(rgb.data[q], rgb.data[q + 2])); }
       const dens = (0.42 + 0.58 * veg) * (1 - smoothstep(0.1, 0.8, trl)) * (1 - smoothstep(2350, 2700, y)) * (1 - forest * 0.55);
-      if (u > dens * 0.85 || inExcl(exclusions, x, z)) continue;
+      if (u > dens || inExcl(exclusions, x, z)) continue;
       list.add(x, y - 0.02, z, sc, ang, tn, 0.5, 1);
     }
   }

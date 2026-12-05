@@ -174,7 +174,7 @@ export async function makeFoliage(twigsBytes = null, fernBytes = null, leavesByt
   }
   if (grassBytes) {                                   // tufos e lâminas fotográficos de grama (Poly Haven grass_medium_01/02)
     const [cb, bb] = await Promise.all([createImageBitmap(new Blob([grassBytes.clumps], { type: 'image/jpeg' })), createImageBitmap(new Blob([grassBytes.blades], { type: 'image/jpeg' }))]);
-    const cs = twigSheet(cb, [0.6, 0.78, 0.5]), bs = twigSheet(bb, [0.8, 0.95, 0.62]);
+    const cs = twigSheet(cb, [0.66, 0.78, 0.38]), bs = twigSheet(bb, [0.8, 0.95, 0.62]);
     painters[4] = (c, S2) => { c.drawImage(cs, 0, 0); c.drawImage(bs, 0, 264, S2, S2 - 264); };
   } else painters[4] = () => {};
   if (sheet) {

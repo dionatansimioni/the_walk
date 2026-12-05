@@ -85,7 +85,7 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   // A foto já contém a iluminação do dia em que foi tirada: reduz para albedo (neve fica mais clara).
   let mcn1 = mcn0 * mix(0.46, 0.95, photoSnow);
   let ml2 = dot(mcn1, vec3f(0.2126, 0.7152, 0.0722));   // a foto aérea é pálida e dessaturada: realça o matiz e escurece um pouco (exceto neve)
-  let mcn = max(mix(vec3f(ml2), mcn1, mix(1.55, 1.0, photoSnow)), vec3f(0.0)) * mix(0.86, 1.0, photoSnow);
+  let mcn = max(mix(vec3f(ml2), mcn1, mix(1.55, 1.0, photoSnow)), vec3f(0.0)) * mix(0.86, 1.0, photoSnow) * mix(1.0, 0.76, veg);
   var alb = mix(mix(grassC, rockC, rock), mcn * (0.78 + 0.44 * n3), 0.9);
 
   // ---- Neve e gelo ----
@@ -103,10 +103,10 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
 
   // ---- Trilha (terra batida com cascalho) ----
   let tm = tf.y * (1.0 - snow * 0.7);
-  var dirt = mix(vec3f(0.17, 0.125, 0.078), vec3f(0.115, 0.088, 0.058), n2);
-  dirt = mix(dirt, vec3f(0.165, 0.14, 0.105), smoothstep(0.62, 0.8, n3) * 0.5);
+  var dirt = mix(vec3f(0.17, 0.158, 0.14), vec3f(0.11, 0.102, 0.092), n2);       // cascalho claro e fino, acinzentado (como na trilha real)
+  dirt = mix(dirt, vec3f(0.21, 0.195, 0.175), smoothstep(0.6, 0.8, n3) * 0.55);
   dirt *= 0.8 + 0.4 * n3;
-  alb = mix(alb, dirt, smoothstep(0.05, 0.85, tm));
+  alb = mix(alb, dirt, smoothstep(0.3, 0.72, tm));
 
   // ---- Margem do lago ----
   let dh = h - G.world.w;

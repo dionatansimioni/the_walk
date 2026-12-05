@@ -146,7 +146,7 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   float mx=max(ms.r,max(ms.g,ms.b)), mn=min(ms.r,min(ms.g,ms.b));
   float photoSnow=smoothstep(0.66,0.82,mn)*(1.0-smoothstep(0.07,0.18,mx-mn));
   vec3 mcn1=mc*(pow(ml,0.85)*0.8/ml)*mix(0.46,0.95,photoSnow); float ml2=dot(mcn1,vec3(0.2126,0.7152,0.0722));
-  vec3 mcn=max(mix(vec3(ml2),mcn1,mix(1.55,1.0,photoSnow)),vec3(0.0))*mix(0.86,1.0,photoSnow);
+  vec3 mcn=max(mix(vec3(ml2),mcn1,mix(1.55,1.0,photoSnow)),vec3(0.0))*mix(0.86,1.0,photoSnow)*mix(1.0,0.76,veg);
   vec3 alb=mix(mix(grassC,rockC,rock),mcn*(0.78+0.44*n3),0.9);
   float snowline=2680.0-800.0*G.horizon.w+(n1-0.5)*300.0;
   float above=smoothstep(snowline,snowline+260.0,h+(n2-0.5)*40.0);
@@ -160,10 +160,10 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   vec3 iceC=mix(vec3(0.42,0.62,0.78),vec3(0.14,0.30,0.46),crev*fine);
   alb=mix(alb,mix(snowC,iceC,glacier*0.7),snowProc);
   float tm=tf.y*(1.0-snow*0.7);
-  vec3 dirt=mix(vec3(0.17,0.125,0.078),vec3(0.115,0.088,0.058),n2);
-  dirt=mix(dirt,vec3(0.165,0.14,0.105),smoothstep(0.62,0.8,n3)*0.5);
+  vec3 dirt=mix(vec3(0.17,0.158,0.14),vec3(0.11,0.102,0.092),n2);
+  dirt=mix(dirt,vec3(0.21,0.195,0.175),smoothstep(0.6,0.8,n3)*0.55);
   dirt*=0.8+0.4*n3;
-  alb=mix(alb,dirt,smoothstep(0.05,0.85,tm));
+  alb=mix(alb,dirt,smoothstep(0.3,0.72,tm));
   float dh=h-G.world.w, shore=(1.0-smoothstep(0.0,2.2,dh))*(1.0-smoothstep(G.lake.z,G.lake.z+6.0,distance(wp.xz,G.lake.xy)));
   alb=mix(alb,mix(vec3(0.07,0.065,0.06),vec3(0.19,0.175,0.155),n3),shore*0.9);
   vec3 rG=detail(0,wp.xz+vec2(3.1,7.7),2.3,dist)*detail(0,wp.xz*0.37,8.5,dist);

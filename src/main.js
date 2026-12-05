@@ -311,7 +311,7 @@ async function boot() {
     const forest = placeForest(terrain.data, lm.exclusions, terrain.rgb);
     const tufts = placeTufts(terrain.data, terrain.trail, lm.exclusions, terrain.rgb);
     const rocks = placeRocks(terrain.data, lm.exclusions);
-    window.__forest = forest;   // inspeção em ferramentas/depuração
+    forest.tufts = tufts; window.__forest = forest;   // inspeção em ferramentas/depuração
     const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
     herd = new Herd(terrain.data, bellSpots, 5);
     birds = new Birds(terrain.data, 6);
