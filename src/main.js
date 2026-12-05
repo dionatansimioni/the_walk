@@ -112,6 +112,11 @@ addEventListener('keydown', (e) => {
     case 'KeyM': audio.start(); audio.setMuted(!audio.muted); toast(audio.muted ? 'Som desligado' : 'Som ligado'); break;
     case 'KeyP': state.paused = !state.paused; toast(state.paused ? 'Hora fixa' : 'Tempo correndo'); break;
     case 'KeyV': toggleFree(); break;
+    case 'KeyG': if (viewpoint && walker) {   // vai direto ao mirante, olhando para o lago
+      if (free.on) { free.on = false; }
+      placeWalker(walker, viewpoint.x, viewpoint.z, 10); walker.yaw = Math.atan2(-(LAKE.x - walker.x), -(LAKE.z - walker.z)); walker.pitch = 0.02;
+      toast('Você está no mirante do Riffelsee', 3000);
+    } break;
     case 'KeyB': landWhereFlown = !landWhereFlown; toast(landWhereFlown ? 'Ao sair do voo: pousar onde você voou' : 'Ao sair do voo: voltar ao ponto de partida do voo'); break;
     case 'KeyH': state.hud = !state.hud; $('hud').classList.toggle('on', state.hud); break;
     case 'KeyF': state.perf = !state.perf; $('perf').style.display = state.perf ? 'block' : 'none'; break;
@@ -300,6 +305,11 @@ function frame(now) {
     $('alt').textContent = Math.round(free.on ? free.y : walker.groundY + EYE_HEIGHT);
     const deg = ((-(free.on ? free.yaw : walker.yaw) * 180 / Math.PI) % 360 + 360) % 360;
     $('hdg').textContent = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(deg / 45) % 8] + ' ' + Math.round(deg) + '°';
+    if (viewpoint) {   // destino: distância e direção relativa ao olhar
+      const px = free.on ? free.x : walker.x, pz = free.on ? free.z : walker.z, dx = viewpoint.x - px, dz = viewpoint.z - pz, d = Math.hypot(dx, dz);
+      const rel = ((Math.atan2(dx, -dz) * 180 / Math.PI - deg) % 360 + 360) % 360;
+      $('dest').textContent = d < 25 ? 'Mirante: você chegou' : `Mirante ${['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][Math.round(rel / 45) % 8]} ${d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d) + ' m'}`;
+    }
     const hh = Math.floor(state.hour), mm = Math.floor((state.hour - hh) * 60);
     $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
     if (state.perf) {
@@ -310,6 +320,7 @@ function frame(now) {
 
 // ---------- Boot ----------
 const milestones = [];
+let viewpoint = null;     // fim da trilha: mirante do Riffelsee
 async function boot() {
   try {
     setStatus('Esculpindo as montanhas…', 0.02);
@@ -327,6 +338,7 @@ async function boot() {
     const rocks = placeRocks(terrain.data, lm.exclusions);
     forest.tufts = tufts; window.__forest = forest;   // inspeção em ferramentas/depuração
     const kEnd = terrain.trail.len - 1;
+    viewpoint = { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd] };
     milestones.push({ x: LAKE.x, z: LAKE.z, r: 140, msg: 'Riffelsee à vista — siga o caminho até o mirante', done: false },
       { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd], r: 22, msg: 'Riffelsee, 2757 m — sente-se e contemple o Matterhorn refletido', done: false });
     const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
