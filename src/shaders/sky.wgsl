@@ -49,28 +49,14 @@ fn cirrus(d: vec3f, t: f32) -> vec3f {
   let wp = (G.cam.xz + d.xz * tt) * vec2f(0.00005, 0.00028) + vec2f(t * 0.0004, 0.0);
   let c = smoothstep(0.55, 0.9, fbm4(wp * 4.0 + 3.0)) * (1.0 - G.sunCol.w * 0.8);
   let mu = max(dot(d, G.sun.xyz), 0.0);
-  return (G.sunCol.rgb * 0.18 * (0.4 + pow(mu, 4.0)) + G.ambient.rgb * 0.2) * c * smoothstep(0.03, 0.25, d.y);
+  return (G.sunCol.rgb * 0.11 * (0.4 + pow(mu, 4.0)) + G.ambient.rgb * 0.12) * c * smoothstep(0.03, 0.25, d.y);
 }
 
 @fragment
 fn fs(i: VOut) -> @location(0) vec4f {
   let d = skyDir(i.ndc);
   var col = skyBase(d);
-  let sunD = G.sun.xyz;
-  let mu = dot(d, sunD);
-  // Disco solar (HDR; o tonemap faz o brilho "estourar" naturalmente).
-  let disc = smoothstep(0.99975, 0.99990, mu);
-  col += G.sunCol.rgb * disc * 28.0 * (1.0 - G.sunCol.w * 0.85);
-
-  // Estrelas (só à noite).
-  if (G.ambient.w > 0.02 && d.y > 0.0) {
-    let sp = d * 140.0;
-    let cell = floor(sp);
-    let r = hash21(cell.xy + cell.z * 13.7);
-    let f = fract(sp) - 0.5;
-    let star = step(0.985, r) * smoothstep(0.35, 0.0, length(f)) * (0.4 + 0.6 * hash21(cell.zx));
-    col += vec3f(0.9, 0.95, 1.0) * star * G.ambient.w * 1.4;
-  }
+  col += sunDisc(d) + nightSky(d);
 
   col += cirrus(d, G.cam.w);
   let c = cloudLayer(d, G.sunCol.w, G.cam.w);

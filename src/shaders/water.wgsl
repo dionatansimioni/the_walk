@@ -58,7 +58,8 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
 
   // Reflexo: raymarch no relevo; se não atinge, é céu.
-  var refl = skyBase(vec3f(R.x, abs(R.y), R.z));
+  let Ru = vec3f(R.x, abs(R.y), R.z);
+  var refl = skyBase(Ru) + nightSky(Ru) * 0.9;
   if (R.y > 0.0) {
     var t = 3.0;
     var hit = false;

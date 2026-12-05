@@ -13,7 +13,7 @@ import { cascade, CASCADES } from './shadow.js';
 // O modo de compatibilidade usa mapas de sombra menores (memória e preenchimento).
 const GL_SHADOW_SIZE = [2048, 2048];
 
-const GLOBALS_FLOATS = 136;
+const GLOBALS_FLOATS = 148;
 const NEAR = 0.15;
 const SHADOW_ROWS_PER_FRAME = 2;
 
@@ -318,6 +318,9 @@ export class GLRenderer {
     g[96] = LAKE.x; g[97] = LAKE.z; g[98] = LAKE.r; g[99] = this.proj[5] * this.rh * 0.5;
     const sunUp = sky.sunDir[1] > 0.03 && !this.off.has('shadows');
     g[132] = CASCADES[0].half; g[133] = CASCADES[1].half; g[134] = sunUp ? 1 : 0; g[135] = NEAR;
+    g[136] = sky.moonDir[0]; g[137] = sky.moonDir[1]; g[138] = sky.moonDir[2]; g[139] = 0;
+    g[140] = sky.skyCos; g[141] = sky.skySin; g[142] = sky.sunVis; g[143] = 0;
+    g[144] = sky.trueSunDir[0]; g[145] = sky.trueSunDir[1]; g[146] = sky.trueSunDir[2]; g[147] = 0;
     this.cas = null;
     if (sunUp) {
       const fx = this.basis[6], fz = this.basis[8];

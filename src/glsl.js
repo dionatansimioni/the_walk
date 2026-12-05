@@ -6,7 +6,7 @@ layout(std140) uniform Globals {
   mat4 viewProj; mat4 invViewProj;
   vec4 cam; vec4 sun; vec4 sunCol; vec4 zenith; vec4 horizon; vec4 ambient; vec4 ground; vec4 screen; vec4 world; vec4 misc;
   vec4 planes[6]; vec4 lake;
-  mat4 shadowVP0; mat4 shadowVP1; vec4 shadowInfo;
+  mat4 shadowVP0; mat4 shadowVP1; vec4 shadowInfo; vec4 moon; vec4 astro; vec4 sunTrue;
 } G;
 uniform sampler2D uTerr; uniform sampler2D uAux; uniform sampler2D uLow; uniform sampler2D uAlb; uniform sampler2DArray uDet; uniform sampler2DShadow uSh0; uniform sampler2DShadow uSh1; uniform sampler2DArray uFol; uniform sampler2DArray uDetN;
 `;
@@ -75,6 +75,105 @@ vec3 skyBase(vec3 d){
   col+=vec3(0.42,0.20,0.30)*G.misc.y*anti*exp(-abs(y)*9.0)*0.55;
   return mix(col, G.horizon.rgb*0.45, clamp(-y*6.0,0.0,1.0));
 }
+// ---------- Corpos celestes (espelha funcs.wgsl) ----------
+const float LAT=0.811578;
+vec3 toCelestial(vec3 d){
+  vec3 P=vec3(0.0,sin(LAT),-cos(LAT)); float c=G.astro.x, sn=G.astro.y;
+  return d*c+cross(P,d)*sn+P*dot(P,d)*(1.0-c);
+}
+vec3 sunDisc(vec3 d){
+  float mu=dot(d,G.sun.xyz), ang=sqrt(max(2.0*(1.0-mu),0.0)), r=ang/0.0085;
+  float edge=1.0-smoothstep(0.93,1.03,r), limb=0.62+0.38*sqrt(max(1.0-r*r,0.0));
+  vec3 col=G.sunCol.rgb*edge*limb*20.0;
+  col+=G.sunCol.rgb*(0.85*exp(-ang*80.0)+0.22*exp(-ang*16.0)+0.035*exp(-ang*3.2));
+  return col*(1.0-G.sunCol.w*0.85)*G.astro.z;
+}
+vec3 starLayer(vec3 dc,float sc,float dens,float size,float seed,float t){
+  vec3 sp=dc*sc+vec3(seed), cell=floor(sp);
+  float h=hash21(cell.xy*1.31+cell.z*17.7+seed);
+  if(h<1.0-dens) return vec3(0.0);
+  float h2=hash21(cell.yz*2.17+cell.x*9.3+seed), h3=hash21(cell.zx*3.11+cell.y*5.9+seed), h4=hash21(cell.xz*1.77+cell.y*3.3+seed);
+  vec3 f=fract(sp)-0.5-(vec3(h2,h3,h4)-0.5)*0.4;
+  float k=1.0-smoothstep(0.0,size,length(f)), mag=h3*h3*h3;
+  float tw=1.0+0.3*sin(t*(1.5+5.0*h2)+h*50.0)*(0.4+0.6*h4);
+  vec3 tint=mix(vec3(1.0,0.76,0.58),vec3(0.68,0.8,1.0),h2);
+  return tint*k*k*(0.22+1.9*mag)*tw;
+}
+vec3 milkyWay(vec3 dc){
+  vec3 n=normalize(vec3(0.35,0.8,-0.49)), a=normalize(cross(n,vec3(0.0,0.0,1.0))), b=cross(n,a);
+  float lat=dot(dc,n); vec2 uv=vec2(dot(dc,a),dot(dc,b));
+  float band=exp(-lat*lat/0.02), cloud=fbm4(uv*4.5+3.0), dust=fbm4(uv*10.0+vec2(lat*16.0,7.0));
+  float lane=1.0-0.75*smoothstep(0.5,0.78,dust)*exp(-lat*lat/0.006);
+  vec3 gc=normalize(a*0.8+b*0.55); float core=0.45+1.1*pow(max(dot(dc,gc),0.0),2.5);
+  float m=band*(0.3+0.9*cloud)*lane*core;
+  return mix(vec3(0.5,0.58,0.85),vec3(0.95,0.82,0.65),clamp(core-0.5,0.0,1.0))*m*0.032;
+}
+float meteor(vec3 d,float t){
+  float per=7.0, id=floor(t/per), f=t-id*per;
+  if(hash21(vec2(id,3.1))>0.7||f>0.8) return 0.0;
+  float u=f/0.8;
+  vec3 s0=normalize(vec3(hash21(vec2(id,1.7))-0.5,0.35+0.5*hash21(vec2(id,9.3)),hash21(vec2(id,5.1))-0.5));
+  vec3 v0=normalize(cross(s0,vec3(hash21(vec2(id,2.2))-0.5,0.2,hash21(vec2(id,7.7))-0.5)));
+  vec3 head=normalize(s0+v0*(u*0.32)), tg=normalize(v0-head*dot(v0,head)), rel=d-head;
+  float along=-dot(rel,tg), perp=length(rel+tg*along), tail=0.10*min(1.0,u*5.0);
+  float m=smoothstep(0.0,0.01,along)*(1.0-smoothstep(0.0,tail,along));
+  return m*m*(1.0-smoothstep(0.0,0.0018,perp))*(1.0-u*u)*smoothstep(0.02,0.2,d.y);
+}
+float craterLayer(vec2 q,float sc,float seed){
+  vec2 p=q*sc, id=floor(p);
+  if(hash21(id+seed)<0.5) return 0.0;
+  vec2 c=vec2(hash21(id*1.7+seed+3.0),hash21(id*2.3+seed+9.0))*0.5+0.25;
+  float r=0.12+0.17*hash21(id+seed+5.0), dd=length(fract(p)-c);
+  return -0.55*(1.0-smoothstep(0.0,r,dd))+0.5*smoothstep(r*0.7,r,dd)*(1.0-smoothstep(r,r*1.3,dd));
+}
+vec3 moonDisc(vec3 d){
+  vec3 M=G.moon.xyz; float c=dot(d,M), ang=sqrt(max(2.0*(1.0-c),0.0)), R=0.085;
+  vec3 col=vec3(0.0);
+  float low=smoothstep(-0.02,0.25,M.y);
+  vec3 tint=mix(vec3(1.0,0.72,0.5),vec3(1.0,0.97,0.92),low);
+  vec3 up0=normalize(vec3(0.0,1.0,0.0)-M*M.y+vec3(1e-5)), rgt=normalize(cross(up0,M));
+  float ph=clamp(dot(-M,G.sunTrue.xyz)*0.5+0.5,0.0,1.0);
+  col+=vec3(0.55,0.65,0.9)*(0.04*exp(-ang*22.0)+0.010*exp(-ang*5.0))*(0.35+0.65*ph)*low;
+  if(ang<R*1.05){
+    float x=dot(d,rgt)/R, y=dot(d,up0)/R, r2=x*x+y*y, z=sqrt(max(1.0-r2,0.0));
+    vec3 nrm=rgt*x+up0*y-M*z; float ndl=dot(nrm,G.sunTrue.xyz);
+    float lit=smoothstep(-0.02,0.10,ndl)*(0.72+0.28*clamp(ndl,0.0,1.0));
+    vec2 q=vec2(x,y); float mare=0.0; vec2 e;
+    e=q-vec2(-0.30,0.42); mare+=exp(-dot(e,e)/0.075);
+    e=q-vec2(0.17,0.50);  mare+=exp(-dot(e,e)/0.028);
+    e=q-vec2(0.37,0.16);  mare+=exp(-dot(e,e)/0.040);
+    e=q-vec2(0.60,-0.12); mare+=exp(-dot(e,e)/0.030);
+    e=q-vec2(0.76,0.30);  mare+=exp(-dot(e,e)/0.012);
+    e=q-vec2(-0.66,0.08); mare+=exp(-dot(e,e)/0.11);
+    e=q-vec2(-0.22,-0.40);mare+=exp(-dot(e,e)/0.028);
+    e=q-vec2(-0.50,-0.30);mare+=exp(-dot(e,e)/0.012);
+    float edgeN=fbm4(q*5.0+11.0);
+    mare=smoothstep(0.26,0.5,mare*(0.55+0.9*edgeN));
+    float fine=fbm4(q*22.0+3.0), crat=fbm4(q*46.0+19.0);
+    float alb=mix(0.95,0.20,mare)*(0.80+0.36*fine)*(0.9+0.2*crat);
+    alb*=1.0+0.95*(craterLayer(q,6.0,1.0)+0.8*craterLayer(q,13.0,4.0)+0.6*craterLayer(q,29.0,9.0)+0.4*craterLayer(q,61.0,2.0));
+    vec2 ty=q-vec2(-0.12,-0.72), co=q-vec2(-0.34,0.18);
+    alb+=0.55*exp(-dot(ty,ty)/0.0016)+0.18*exp(-length(ty)*5.0)*(0.5+0.5*fbm4(ty*12.0+atan(ty.y,ty.x)*3.0));
+    alb+=0.40*exp(-dot(co,co)/0.0012);
+    float limbF=0.82+0.18*z;
+    vec3 shine=vec3(0.30,0.38,0.55)*0.012*(1.0-lit);
+    vec3 moonC=tint*(alb*lit*limbF*0.21)+shine*alb;
+    col+=moonC*(1.0-smoothstep(0.96,1.02,sqrt(r2)));
+  }
+  return col;
+}
+vec3 nightSky(vec3 d){
+  vec3 col=moonDisc(d); float night=G.ambient.w;
+  if(night>0.02&&d.y>-0.05){
+    vec3 dc=toCelestial(d); float t=G.cam.w;
+    vec3 st=starLayer(dc,60.0,0.15,0.22,1.0,t)*1.1+starLayer(dc,120.0,0.19,0.20,7.0,t)*0.8+starLayer(dc,240.0,0.24,0.19,13.0,t)*0.6;
+    st+=milkyWay(dc);
+    float hz=smoothstep(0.0,0.16,d.y);
+    col+=(st*hz+vec3(0.85,0.92,1.0)*meteor(d,t)*1.6)*night*(1.0-G.sunCol.w*0.7);
+  }
+  return col;
+}
+
 vec3 applyFog(vec3 col, vec3 wp){
   vec3 v=wp-G.cam.xyz; float dist=max(length(v),1e-3); vec3 dir=v/dist; float dens=G.zenith.w;
   vec3 beta=vec3(1.00,1.45,2.30)*1.0e-5*(1.0+3.0*dens);
@@ -263,16 +362,11 @@ vec3 cirrus(vec3 d,float t){
   float tt=(9000.0-G.cam.y)/d.y; vec2 wp=(G.cam.xz+d.xz*tt)*vec2(0.00005,0.00028)+vec2(t*0.0004,0.0);
   float c=smoothstep(0.55,0.9,fbm4(wp*4.0+3.0))*(1.0-G.sunCol.w*0.8);
   float mu=max(dot(d,G.sun.xyz),0.0);
-  return (G.sunCol.rgb*0.18*(0.4+pow(mu,4.0))+G.ambient.rgb*0.2)*c*smoothstep(0.03,0.25,d.y);
+  return (G.sunCol.rgb*0.11*(0.4+pow(mu,4.0))+G.ambient.rgb*0.12)*c*smoothstep(0.03,0.25,d.y);
 }
 void main(){
   vec3 d=skyDir(vNdc); vec3 col=skyBase(d); float mu=dot(d,G.sun.xyz);
-  col+=G.sunCol.rgb*smoothstep(0.99975,0.99990,mu)*28.0*(1.0-G.sunCol.w*0.85);
-  if(G.ambient.w>0.02&&d.y>0.0){
-    vec3 sp=d*140.0, cell=floor(sp); float r=hash21(cell.xy+cell.z*13.7); vec3 f=fract(sp)-0.5;
-    float star=step(0.985,r)*smoothstep(0.35,0.0,length(f))*(0.4+0.6*hash21(cell.zx));
-    col+=vec3(0.9,0.95,1.0)*star*G.ambient.w*1.4;
-  }
+  col+=sunDisc(d)+nightSky(d);
   col+=cirrus(d,G.cam.w);
   vec4 c=cloudLayer(d,G.sunCol.w,G.cam.w);
   oCol=vec4(col*(1.0-c.a)+c.rgb,1.0);
@@ -306,7 +400,7 @@ void main(){
   vec3 n=waterNormal(wp.xz,G.cam.w,G.ground.w);
   n=normalize(mix(n,vec3(0.0,1.0,0.0),smoothstep(150.0,1500.0,dist)));
   vec3 R=reflect(-V,n); float ndv=max(dot(n,V),0.0), fres=0.02+0.98*pow(1.0-ndv,5.0);
-  vec3 refl=skyBase(vec3(R.x,abs(R.y),R.z));
+  vec3 Ru=vec3(R.x,abs(R.y),R.z); vec3 refl=skyBase(Ru)+nightSky(Ru)*0.9;
   if(R.y>0.0){
     float t=3.0, prev=0.0; bool hit=false;
     for(int s=0;s<64;s++){
@@ -461,14 +555,14 @@ layout(std140) uniform Globals {
   mat4 viewProj; mat4 invViewProj;
   vec4 cam; vec4 sun; vec4 sunCol; vec4 zenith; vec4 horizon; vec4 ambient; vec4 ground; vec4 screen; vec4 world; vec4 misc;
   vec4 planes[6]; vec4 lake;
-  mat4 shadowVP0; mat4 shadowVP1; vec4 shadowInfo;
+  mat4 shadowVP0; mat4 shadowVP1; vec4 shadowInfo; vec4 moon; vec4 astro; vec4 sunTrue;
 } G;
 uniform sampler2D uHdr; uniform sampler2D uDepth;
 in vec2 vNdc; out vec4 oCol;
 float linZ(ivec2 p){ ivec2 s=ivec2(G.screen.xy); float d=texelFetch(uDepth,clamp(p,ivec2(0),s-ivec2(1)),0).r; return d>0.0?G.shadowInfo.w/d:1e9; }
 // Oclusão ambiente em tela só com profundidade: pares opostos medem a concavidade local (2z - z1 - z2).
 float ssao(vec2 pix){
-  float zc=linZ(ivec2(pix)); if(zc>400.0) return 1.0;
+  float zc=linZ(ivec2(pix)); if(zc>110.0) return 1.0;   // só campo próximo: a distância a concavidade em pixels vira ruído em grade
   float R=clamp(0.7*G.lake.w/zc,3.0,48.0);
   float rot=fract(52.9829189*fract(dot(pix,vec2(0.06711056,0.00583715))))*6.2831853;
   float occ=0.0;
@@ -479,17 +573,20 @@ float ssao(vec2 pix){
     float w=0.7+0.2*zc*0.01; float c=2.0*zc-z1-z2;
     occ+=clamp(c/(0.35*w),0.0,1.0)*(1.0-smoothstep(0.7,2.2,max(zc-z1,zc-z2)));
   }
-  return 1.0-0.55*occ/6.0;
+  return 1.0-0.55*occ/6.0*(1.0-smoothstep(35.0,110.0,zc));
 }
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),vec3(0.0),vec3(1.0)); }
 void main(){
   vec2 uv=vNdc*0.5+0.5;
   vec3 c=textureLod(uHdr,uv,0.0).rgb, bl=vec3(0.0); vec2 px=G.screen.zw;
   c*=ssao(uv*G.screen.xy);
-  for(int k=0;k<8;k++){ float a=float(k)*0.785398; vec2 o=vec2(cos(a),sin(a));
-    bl+=max(textureLod(uHdr,uv+o*px*7.0,0.0).rgb-vec3(1.4),vec3(0.0));
-    bl+=max(textureLod(uHdr,uv+o*px*19.0,0.0).rgb-vec3(1.4),vec3(0.0))*0.7; }
-  c+=bl*0.045; c*=G.misc.x;
+  float sc=G.screen.y/1080.0, rot=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))*6.2831853, wsum=0.0;
+  for(int k=0;k<24;k++){
+    float fk=(float(k)+0.5)/24.0, r=46.0*sc*fk*fk+2.0, a=rot+float(k)*2.399963, w=exp(-fk*fk*3.2)+0.06;
+    vec3 s=textureLod(uHdr,uv+vec2(cos(a),sin(a))*r*px,0.0).rgb;
+    bl+=min(max(s-vec3(1.2),vec3(0.0)),vec3(6.0))*w; wsum+=w;
+  }
+  c+=bl/wsum*0.34; c*=G.misc.x;
   float l=dot(c,vec3(0.2126,0.7152,0.0722));
   c=mix(c*vec3(0.96,0.99,1.06),c*vec3(1.05,1.0,0.94),smoothstep(0.1,1.0,l));
   vec3 t=aces(c); vec2 q=uv-0.5; t*=1.0-dot(q,q)*0.55;

@@ -17,7 +17,7 @@
 | Grass | per-frame compute | `grassgen.js` on the CPU |
 | Shadows | 2 cascades (4096², 3072²) | 2 cascades (2048²), hardware PCF |
 | Foliage | alpha-to-coverage (MSAA) | same (`SAMPLE_ALPHA_TO_COVERAGE`) |
-| Globals | 136-float UBO (same layout) | same |
+| Globals | 148-float UBO (same layout) | same |
 | MSAA | 1 or 4 samples only | 1, 2 or 4 |
 
 Every visual change must be made in **both** (WGSL shaders and the GLSL strings in `glsl.js`). In `automatic` mode the page reloads in WebGL2 if WebGPU reports validation errors in its first seconds.
@@ -28,6 +28,7 @@ position(3), normal(3), colour(3), `sway`(1), uv(2). `sway = 10·class + sway`; 
 ### Lighting
 Sun + sky/ground ambient (warm ground bounce in shadow), cascaded shadows (`shadow.js`), analytic fog with ray-marched **light shafts** in the near cascade (`shafts`), ACES + bloom + vignette + S-curve + grain in `post.wgsl`.
 **Screen-space ambient occlusion** (`ssao` in post): uses only the resolved depth (WebGPU: multisampled depth texture; WebGL2: blit to a texture); 6 pairs of opposite samples measure local concavity `2z − z₁ − z₂`; the pixel radius comes from `G.lake.w` (pixels per unit at 1 m) and the near plane from `G.shadowInfo.w`.
+**Sun, Moon and stars**: `sunDisc` (limb-darkened disc plus a three-scale aureole; no lens-flare pattern) and `nightSky` (twinkling star layers and Milky Way in the *celestial frame*, shooting stars, and a Moon sphere lit by the real Sun so its phase is correct) in `funcs.wgsl`/`glsl.js`; `atmosphere.js` computes the Moon position and the sky rotation (`toCelestial`). At night `sky.sunDir`/`sunCol` become the **moonlight** (cool, shadow-casting) while `trueSunDir` keeps the real Sun for the phase; `sunVis` fades the solar disc. The bloom in `post` is a 24-tap per-pixel-rotated spiral (the old 8-tap rings turned the Sun into a flower). SSAO fades out beyond ~110 m: farther away its pixel-radius concavity measure turns into grid noise.
 **Cloud shadows**: `cloudShadow` in `shadow.wgsl`/`glsl.js` modulates `sunShadow` with noise drifting with the wind (strength from cloud cover). No TAA (4x MSAA covers aliasing).
 
 ## Enabling WebGPU on Linux
@@ -44,6 +45,9 @@ Chrome/Chromium: `chrome://flags/#enable-unsafe-webgpu` and `#enable-vulkan` (or
 
 ## Benchmark
 `src/benchmark.js` (pure logic, tested in `tests/benchmark.test.mjs`): `buildShots(ctx)` defines 6 shots as `pose(u)` functions over the real trail and landmarks (camera always above ground); `sampleTour(shots, t)` returns pose, time of day and fade; `computeStats` computes average/min/max FPS (max = mean of the fastest 1 %), 1 % lows and the score. `src/benchui.js` draws the result and graph. In `main.js`, `startBench/benchTick/endBench` take over the camera, fix weather and time, disable dynamic resolution and record each frame time (rAF) after a preload that visits every scene. Debug parameters: `benchspeed=N` (speeds up; result flagged "unofficial"), `benchat=s` (start at second s). `tools/bench-test.mjs` runs on both backends.
+
+## Viewpoint experience
+`main.js`: reaching the viewpoint milestone calls `startSunset()` (`hourGoal` glide to 18.7 h, skipped if it is already night or `?t=` is set); `toggleSit()` (key `E`, or tapping `#sit`) slides the camera to the seat of one of the two lake benches (`seats`, from `placeLandmarks`) and back; walking stands you up. `tools/sit-test.mjs` covers it.
 
 ## Languages
 `src/i18n.js`: `en`/`pt` dictionaries, `t(key, vars)`, `applyLang()` for static HTML (`data-i18n*`). Language: `?lang=` > `walk.lang` (localStorage) > browser language. `tests/i18n.test.mjs` guarantees identical keys and `{var}` placeholders in both languages. To add a language, add an object to `STR` with the same keys. Shot names and score tiers are keys (`shotN`, `tiers`), so `benchmark.js` stays language-free.

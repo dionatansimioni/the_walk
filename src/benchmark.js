@@ -2,10 +2,10 @@
 // Tudo aqui é lógica pura (sem DOM): trajetória da câmera em função do tempo e estatísticas dos quadros.
 // A interface está em src/benchui.js e a integração ao laço principal em src/main.js.
 
-export const BENCH_VERSION = '1.0';
+export const BENCH_VERSION = '1.1';
 export const WARMUP_S = 4;                 // pré-carga na primeira posição (não conta na pontuação)
 export const WEATHER_IDX = 1;              // "Nuvens esparsas": sombras de nuvens visíveis
-export const HOUR_START = 10.5, HOUR_END = 17.5;
+export const HOUR_START = 10.5, HOUR_DAY_END = 17.8, HOUR_END = 21.4;   // o último plano (lago) vai do fim da tarde até a noite
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const ease = (u) => u * u * (3 - 2 * u);
@@ -14,9 +14,58 @@ const lerp = (a, b, u) => a + (b - a) * u;
 const dAng = (a, b) => ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);                // yaw 0 olha para -Z (como o resto do jogo)
 
-function trailAtFrac(trail, f) {
-  const k = clamp(Math.floor(trail.len * f), 1, trail.len - 3), k2 = Math.min(trail.len - 1, k + 4);
-  return { x: trail.x[k], z: trail.z[k], yaw: yawTo(trail.x[k2] - trail.x[k], trail.z[k2] - trail.z[k]) };
+/** Ponto fracionário da trilha (interpolado: sem degraus entre as amostras). */
+function trailPoint(trail, k) {
+  const kk = clamp(k, 0, trail.len - 1.001), i = Math.floor(kk), u = kk - i;
+  return { x: lerp(trail.x[i], trail.x[i + 1], u), z: lerp(trail.z[i], trail.z[i + 1], u) };
+}
+/**
+ * Posição e rumo suaves na fração `f` da trilha. `win` (amostras): média móvel que tira o serrilhado do traçado
+ * (a trilha real tem curvas pequenas que, seguidas pela câmera, viram tremor).
+ */
+function trailAtFrac(trail, f, win = 0) {
+  const k = clamp(trail.len * f, 1, trail.len - 20);
+  const avg = (kc) => {
+    if (!win) return trailPoint(trail, kc);
+    let x = 0, z = 0; const n = 12;
+    for (let j = 0; j < n; j++) { const p = trailPoint(trail, kc + (j / (n - 1) - 0.5) * 2 * win); x += p.x; z += p.z; }
+    return { x: x / n, z: z / n };
+  };
+  const a = avg(k), b = avg(k + Math.max(6, win * 0.8));
+  return { x: a.x, z: a.z, yaw: yawTo(b.x - a.x, b.z - a.z) };
+}
+
+/** Média móvel (janela ±w, bordas repetidas), `passes` vezes. */
+function smoothArr(a, w, passes = 3) {
+  let cur = Float64Array.from(a);
+  for (let p = 0; p < passes; p++) {
+    const out = new Float64Array(cur.length);
+    for (let i = 0; i < cur.length; i++) { let s = 0; for (let j = -w; j <= w; j++) s += cur[clamp(i + j, 0, cur.length - 1)]; out[i] = s / (2 * w + 1); }
+    cur = out;
+  }
+  return cur;
+}
+/**
+ * Voo suave sobre a trilha entre as frações f0..f1: devolve at(u) → { x, z, yaw, g } com g = altura de referência do
+ * relevo (máximo local suavizado, para a câmera não "respirar" com cada colina).
+ */
+function smoothFlight(trail, heightAt, f0, f1, n = 360) {
+  const xs = new Float64Array(n), zs = new Float64Array(n), gs = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = trailPoint(trail, trail.len * lerp(f0, f1, i / (n - 1))); xs[i] = p.x; zs[i] = p.z;
+    let m = -1e9; for (let a = 0; a < 8; a++) m = Math.max(m, heightAt(p.x + Math.cos(a * 0.785) * 60, p.z + Math.sin(a * 0.785) * 60)); gs[i] = Math.max(m, heightAt(p.x, p.z));
+  }
+  const sx = smoothArr(xs, 22), sz = smoothArr(zs, 22), sg = smoothArr(gs, 18, 4);
+  const yaw = new Float64Array(n); let prev = 0;
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, i - 6), b = Math.min(n - 1, i + 6); let y = yawTo(sx[b] - sx[a], sz[b] - sz[a]);
+    if (i) y = prev + dAng(prev, y); yaw[i] = prev = y;
+  }
+  const sy = smoothArr(yaw, 20, 3);
+  return (u) => {
+    const k = clamp(u, 0, 1) * (n - 1), i = Math.min(n - 2, Math.floor(k)), w = k - i;
+    return { x: lerp(sx[i], sx[i + 1], w), z: lerp(sz[i], sz[i + 1], w), yaw: lerp(sy[i], sy[i + 1], w), g: lerp(sg[i], sg[i + 1], w) };
+  };
 }
 
 /**
@@ -35,28 +84,30 @@ export function buildShots(ctx) {
   const shots = [];
   // 1. Trilha na floresta: câmera na altura dos olhos, avançando devagar.
   shots.push({ name: 'shot1', dur: 16, pose: (u) => {
-    const p = trailAtFrac(trail, lerp(0.004, 0.05, ease(u))), s = Math.sin(u * 6.28) * 0.06;
+    const p = trailAtFrac(trail, lerp(0.004, 0.05, ease(u)), 3), s = Math.sin(u * 6.28) * 0.06;
     return { x: p.x, y: gy(p.x, p.z, 1.7), z: p.z, yaw: p.yaw + s, pitch: 0.03 };
   } });
   // 2. Prado florido: câmera baixa, olhando de lado sobre as flores e a grama.
   shots.push({ name: 'shot2', dur: 16, pose: (u) => {
-    const p = trailAtFrac(trail, lerp(0.50, 0.535, u));
+    const p = trailAtFrac(trail, lerp(0.50, 0.535, u), 3);
     return { x: p.x, y: gy(p.x, p.z, 0.8), z: p.z, yaw: p.yaw + lerp(0.7, 0.35, ease(u)), pitch: -0.07 };
   } });
   // 3. Placa de trilha: órbita lenta.
   const sg = ctx.signs[Math.min(1, ctx.signs.length - 1)];
   if (sg) shots.push({ name: 'shot3', dur: 14, pose: (u) => orbit(sg.x, sg.z, 5.5, -1.9, -0.7, 1.9, -0.02, ease(u), 1.8) });
-  // 4. Sobrevoo do vale: sobe acompanhando a trilha (estressa o relevo e o alcance das árvores).
+  // 4. Sobrevoo do vale: sobe acompanhando a trilha. O caminho, a guinada e a altura do relevo são pré-calculados
+  //    e suavizados (a trilha real e o relevo têm pequenos desvios que, seguidos à risca, viram tremor).
+  const fly = smoothFlight(trail, heightAt, 0.45, 0.82);
   shots.push({ name: 'shot4', dur: 18, pose: (u) => {
-    const p = trailAtFrac(trail, lerp(0.45, 0.82, ease(u))), h = lerp(60, 260, ease(u));
-    return { x: p.x, y: gy(p.x, p.z, h), z: p.z, yaw: p.yaw + 0.25, pitch: lerp(-0.22, -0.12, u) };
+    const p = fly(u), h = lerp(70, 250, ease(u));
+    return { x: p.x, y: Math.max(p.g + h, heightAt(p.x, p.z) + 30), z: p.z, yaw: p.yaw + 0.25, pitch: lerp(-0.2, -0.13, u) };
   } });
   // 5. Mirante: órbita em torno da placa do mirante, do lado oposto ao lago, de modo que o lago apareça atrás dela.
   const cr = ctx.landmark || viewpoint, base = Math.atan2(cr.z - lake.z, cr.x - lake.x);
   shots.push({ name: 'shot5', dur: 16, pose: (u) => orbit(cr.x, cr.z, 11, base + 0.9, base - 0.3, 2.4, -0.03, ease(u), 1.5) });
   // 6. Riffelsee: dolly baixo rumo à margem, com o Matterhorn refletido.
   const toLake = yawTo(lake.x - viewpoint.x, lake.z - viewpoint.z);
-  shots.push({ name: 'shot6', dur: 16, pose: (u) => {
+  shots.push({ name: 'shot6', dur: 34, pose: (u) => {
     const d = lerp(46, 12, ease(u)), ux = (viewpoint.x - lake.x), uz = (viewpoint.z - lake.z), l = Math.hypot(ux, uz);
     const x = lake.x + ux / l * (lake.r - 18 + d * 0.4) + 0, z = lake.z + uz / l * (lake.r - 18 + d * 0.4);
     return { x, y: gy(x, z, 1.6), z, yaw: toLake + lerp(0.12, -0.05, ease(u)), pitch: lerp(0.02, 0.1, ease(u)) };
@@ -76,7 +127,14 @@ export function sampleTour(shots, t) {
   const u = (tt - acc) / shots[i].dur, p = shots[i].pose(u);
   const edge = Math.min(tt - acc, acc + shots[i].dur - tt);
   const fade = i === 0 && tt - acc < 0.6 && t >= 0 ? 0 : clamp(1 - edge / 0.5, 0, 1);   // corte suave entre os planos
-  return { ...p, shot: i, shotName: shots[i].name, u, hour: lerp(HOUR_START, HOUR_END, tt / total), t: tt, fade: i === shots.length - 1 && total - tt < 0.5 ? clamp(1 - (total - tt) / 0.5, 0, 1) : fade };
+  return { ...p, shot: i, shotName: shots[i].name, u, hour: tourHour(shots, tt), t: tt, fade: i === shots.length - 1 && total - tt < 0.5 ? clamp(1 - (total - tt) / 0.5, 0, 1) : fade };
+}
+
+/** Hora do dia: planos 1–5 vão de HOUR_START a HOUR_DAY_END; o último (lago) segue até HOUR_END (noite). */
+export function tourHour(shots, tt) {
+  const last = shots.length - 1; let t0 = 0; for (let i = 0; i < last; i++) t0 += shots[i].dur;
+  if (tt < t0) return lerp(HOUR_START, HOUR_DAY_END, tt / t0);
+  return lerp(HOUR_DAY_END, HOUR_END, clamp((tt - t0) / shots[last].dur, 0, 1));
 }
 
 // ---------------- Pontuação ----------------

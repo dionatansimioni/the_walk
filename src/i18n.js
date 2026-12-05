@@ -39,6 +39,7 @@ export const STR = {
     destArrived: 'Viewpoint: you have arrived', dest: 'Viewpoint {arrow} {dist}', km: '{v} km', m: '{v} m',
     compass: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
     msgLake: 'Riffelsee in sight — follow the path to the viewpoint', msgViewpoint: 'Riffelsee, 2757 m — sit down and take in the Matterhorn reflected',
+    msgSunset: 'The sun sets over the Riffelsee…', sitKey: 'Press E to sit on the bench', sitTap: 'Tap to sit on the bench', standKey: 'Press E or walk to stand up · [ ] changes the time', standTap: 'Tap to stand up',
     // touch UI
     tRun: 'Run', tFly: 'Fly', tView: 'Lake', tWeather: 'Weather', tMenu: 'Menu', tUp: 'Up', tDown: 'Down',
     hourMinus: '− 1 h', hourPlus: '+ 1 h', pauseResume: 'Pause / resume',
@@ -87,6 +88,7 @@ export const STR = {
     destArrived: 'Mirante: você chegou', dest: 'Mirante {arrow} {dist}', km: '{v} km', m: '{v} m',
     compass: ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'],
     msgLake: 'Riffelsee à vista — siga o caminho até o mirante', msgViewpoint: 'Riffelsee, 2757 m — sente-se e contemple o Matterhorn refletido',
+    msgSunset: 'O sol se põe sobre o Riffelsee…', sitKey: 'Pressione E para sentar no banco', sitTap: 'Toque para sentar no banco', standKey: 'Pressione E ou ande para levantar · [ ] muda a hora', standTap: 'Toque para levantar',
     tRun: 'Correr', tFly: 'Voo', tView: 'Mirante', tWeather: 'Clima', tMenu: 'Menu', tUp: 'Subir', tDown: 'Descer',
     hourMinus: '− 1 h', hourPlus: '+ 1 h', pauseResume: 'Pausa / retomar',
     bCancel: 'Cancelar (Esc)', bPreload: 'Pré-carregando a cena…', bRunOf: 'Execução {i} de {n}', bSceneOf: 'Cena {i} de {n}', bResult: 'Resultado',
@@ -104,10 +106,13 @@ export const STR = {
 
 /** Escolhe o idioma: ?lang=, depois a preferência salva, depois o idioma do navegador (pt* → português, resto → inglês). */
 export function detectLang(search = '', stored = null, navLang = 'en') {
+  // navLang pode ser uma lista (navigator.languages): vale o primeiro idioma suportado.
+  const list = Array.isArray(navLang) ? navLang : [navLang];
   const q = new URLSearchParams(search).get('lang');
   if (q && STR[q]) return q;
   if (stored && STR[stored]) return stored;
-  return /^pt/i.test(navLang || '') ? 'pt' : 'en';
+  for (const l of list) { if (/^pt/i.test(l || '')) return 'pt'; if (/^en/i.test(l || '')) return 'en'; }
+  return 'en';
 }
 
 let current = 'en';

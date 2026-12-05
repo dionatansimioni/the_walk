@@ -19,17 +19,22 @@ Open `dist/index.html` in a modern browser (build it with `npm run build`) and c
 | `C` | weather: clear, clouds, fog, snow |
 | `V` | free camera (`Q`/`E` height, `Shift` turbo); leaving it lands you where you flew |
 | `G` | jump to the Riffelsee viewpoint (distance is shown in the HUD) |
+| `E` | sit on / stand up from a viewpoint bench (when close to one) |
 | `M` / `F` / `H` | sound / performance / hide HUD |
 
 **On phones and tablets** touch controls appear automatically (or force them with `?touch=1`): a floating joystick on the left half to walk, drag on the right half to look, plus **Run**, **Fly** (with ▲/▼ for height), **Lake**, **Weather** and **☰** (menu, which also has time-of-day and pause). The page goes fullscreen/landscape when the browser allows it.
 
 The language (English/Português) follows the browser and can be changed on the start screen (or with `?lang=en|pt`). The start screen also lets you choose **Graphics**: Automatic, WebGPU or WebGL2. If your browser has no WebGPU, Automatic mode uses WebGL2 (see `docs/ARCHITECTURE.md` to enable WebGPU on Linux).
 
+## Sunset at the lake
+
+Reaching the viewpoint at the end of the trail triggers a smooth glide to **sunset** (the clock is solar time, so the sun touches the horizon around 18:40 in this season and place). From there time flows on its own (`[` `]` change it, `P` pauses) into dusk and **night**: stars that twinkle and rotate with the hours, the Milky Way, occasional shooting stars and a waxing gibbous **Moon** with correct phase, maria and craters, whose cold light casts shadows and is mirrored in the lake. Press `E` next to one of the two benches at the viewpoint (or tap the prompt on a phone) to **sit down** and just watch; time then passes a little faster.
+
 ## Benchmark
 
-**Benchmark** on the start screen runs a fixed cinematic tour (≈ 96 s, 6 scenes: spruce forest, flowering meadows, trail signs, valley flyover, viewpoint, and the Riffelsee with the Matterhorn) and shows a **score** at the end. Open it directly with `?bench=1` (and `?gfx=gpu|gl`). The internal resolution is chosen on the start screen (720p, 1080p default, 1440p or native).
+**Benchmark** on the start screen runs a fixed cinematic tour (≈ 114 s, 6 scenes: spruce forest, flowering meadows, trail signs, valley flyover, viewpoint, and the Riffelsee with the Matterhorn) and shows a **score** at the end. Open it directly with `?bench=1` (and `?gfx=gpu|gl`). The internal resolution is chosen on the start screen (720p, 1080p default, 1440p or native).
 
-- Fixed, deterministic conditions: camera, time of day (10:30 → 17:30), weather and animations depend only on the tour time; dynamic resolution is off; the preload (a quick visit to every scene) is not scored. **Benchmark ×3** runs three times and uses the median.
+- Fixed, deterministic conditions: camera, time of day (10:30 → 21:30: the last scene, at the lake, runs from late afternoon to night), weather and animations depend only on the tour time; dynamic resolution is off; the preload (a quick visit to every scene) is not scored. **Benchmark ×3** runs three times and uses the median.
 - **Score = 100 × (0.7 × average FPS + 0.3 × FPS of the worst 1 % of frames)**. Tiers: Basic < 1500 ≤ Medium < 3000 ≤ Good < 4500 ≤ High < 6000 ≤ Excellent.
 - Browsers cap the frame rate at the display refresh rate (60 Hz → about 6000 points at most; 120 Hz → about 12000). Only compare results with the same refresh rate, resolution and backend. Run-to-run variation is around 5 %.
 - The result shows average/min/max FPS, 1 % lows, frame time, GPU time (when the browser can measure it), FPS per scene and a graph; you can **copy** the text or **download** the JSON. The best result is kept in the browser.
@@ -60,6 +65,7 @@ npm run build       # builds dist/index.html
 npm run test:gpu    # smoke test on both backends (headless Chromium)
 npm run test:bench  # runs the benchmark (sped up) on both backends
 npm run test:touch  # touch controls (joystick, look, buttons)
+npm run test:sit    # sitting on the viewpoint bench, standing up, sunset glide
 npm run test:audio  # decoding and playback of the recordings
 node tools/shot.mjs name "?gfx=gpu&nostart=1&fixed=1&t=11" 1600 900   # screenshot (uses dist/)
 npm run serve       # serves dist/ over HTTPS on the local network (:9443)

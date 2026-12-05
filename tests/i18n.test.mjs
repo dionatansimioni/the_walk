@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { STR, detectLang, setLang, t } from '../src/i18n.js';
 
+test('detectLang usa a lista de idiomas do navegador (o primeiro suportado)', () => {
+  assert.equal(detectLang('', null, ['pt-BR', 'en']), 'pt');
+  assert.equal(detectLang('', null, ['de', 'pt-PT']), 'pt');
+  assert.equal(detectLang('', null, ['fr', 'en-GB']), 'en');
+  assert.equal(detectLang('', null, ['fr']), 'en');
+});
+
 test('pt e en têm exatamente as mesmas chaves, sem textos vazios', () => {
   const a = Object.keys(STR.en).sort(), b = Object.keys(STR.pt).sort();
   assert.deepEqual(a, b);

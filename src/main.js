@@ -82,7 +82,7 @@ const cam = { ex: 0, ey: 0, ez: 0, yaw: 0, pitch: 0, roll: 0, pitchBob: 0, fovKi
 // Idioma: ?lang= > preferência salva > idioma do navegador. Trocar no seletor recarrega a página.
 {
   let saved = null; try { saved = localStorage.getItem('walk.lang'); } catch { /* armazenamento bloqueado */ }
-  setLang(detectLang(location.search, saved, navigator.language)); applyLang();
+  setLang(detectLang(location.search, saved, navigator.languages?.length ? [...navigator.languages] : navigator.language)); applyLang();
   const sel = $('lang'); sel.value = getLang();
   sel.addEventListener('change', () => {
     try { localStorage.setItem('walk.lang', sel.value); } catch { /* ignora */ }
@@ -132,6 +132,7 @@ addEventListener('keydown', (e) => {
     case 'KeyP': state.paused = !state.paused; toast(t(state.paused ? 'timeFixed' : 'timeRunning')); break;
     case 'KeyV': toggleFree(); break;
     case 'KeyG': goViewpoint(); break;
+    case 'KeyE': if (!free.on) toggleSit(); break;
     case 'KeyB': landWhereFlown = !landWhereFlown; toast(t(landWhereFlown ? 'landOn' : 'landBack')); break;
     case 'KeyH': state.hud = !state.hud; $('hud').classList.toggle('on', state.hud); break;
     case 'KeyF': state.perf = !state.perf; $('perf').style.display = state.perf ? 'block' : 'none'; break;
@@ -156,6 +157,29 @@ function goViewpoint() {   // vai direto ao mirante, olhando para o lago
   placeWalker(walker, viewpoint.x, viewpoint.z, 10); walker.yaw = Math.atan2(-(LAKE.x - walker.x), -(LAKE.z - walker.z)); walker.pitch = 0.02;
   toast(t('atViewpoint'), 3000);
 }
+// ---------- Sentar no banco do mirante ----------
+const SIT_EYE = 1.12, SIT_REACH = 5;     // altura dos olhos sentado (m) e distância para poder sentar
+const sit = { on: false, k: 0, spot: null };
+const ease01 = (u) => u * u * (3 - 2 * u);
+const nearSeat = () => { let b = null, bd = SIT_REACH; for (const s of seats) { const d = Math.hypot(walker.x - s.x, walker.z - s.z); if (d < bd) { bd = d; b = s; } } return b; };
+function toggleSit() {
+  if (!walker || free.on || bench.active) return;
+  if (sit.on) { sit.on = false; return; }               // levanta: k volta a 0
+  const s = nearSeat(); if (!s) return;
+  sit.spot = s; sit.on = true;
+  walker.yaw = Math.atan2(-(LAKE.x - s.x), -(LAKE.z - s.z)); walker.pitch = 0.1;
+}
+// Pôr do sol automático ao chegar ao mirante: a hora desliza até `hourGoal` e depois segue o fluxo normal.
+const SUNSET_HOUR = 18.7;
+let hourGoal = null;
+function startSunset() {
+  if (params.has('t') || bench.active) return;
+  const d = (SUNSET_HOUR - state.hour + 24) % 24;
+  if (d > 14 || d < 0.05) return;                       // já é noite (ou já é o pôr do sol): não volta atrás
+  hourGoal = SUNSET_HOUR; toast(t('msgSunset'), 5000);
+}
+for (const ev of ['pointerdown', 'pointerup', 'touchstart']) $('sit').addEventListener(ev, (e) => e.stopPropagation());   // não vira arrasto de olhar
+$('sit').addEventListener('click', () => { toggleSit(); $('sit').blur(); });
 let landWhereFlown = true;      // B: ao sair do voo, o caminhante pousa onde a câmera estava (atalho para chegar ao mirante)
 function toggleFree() {
   free.on = !free.on; touch?.setFlying(free.on);
@@ -354,7 +378,12 @@ function frame(now) {
     let rate = state.paused ? 0 : state.timeFlow;
     if (keys.has('BracketRight') || keys.has('Period')) rate += 0.6;
     if (keys.has('BracketLeft') || keys.has('Comma')) rate -= 0.6;
-    state.hour = (state.hour + rate * dt + 24) % 24;
+    if (sit.on) rate *= 2;                                       // sentado, o tempo passa um pouco mais rápido
+    if (hourGoal != null) {                                      // deslize automático até o pôr do sol
+      const d = (hourGoal - state.hour + 24) % 24, st = Math.min(d, 0.5 * dt);
+      if (d > 14) hourGoal = null;                               // já passou (ex.: o jogador avançou a hora): cancela
+      else { state.hour = (state.hour + st) % 24; if (d - st < 1e-3) hourGoal = null; }
+    } else state.hour = (state.hour + rate * dt + 24) % 24;
   }
   if (bp) state.hour = bp.hour;
   // Clima: aproxima suavemente do preset escolhido.
@@ -392,6 +421,8 @@ function frame(now) {
       if (keys.has('KeyA') || keys.has('ArrowLeft')) strafe -= 1;
       if (touch) { fwd += touch.fwd; strafe += touch.strafe; }
     }
+    if (sit.on && (Math.abs(fwd) > 0.2 || Math.abs(strafe) > 0.2)) sit.on = false;   // andar levanta
+    if (sit.on || sit.k > 0) { fwd = 0; strafe = 0; }
     updateWalker(walker, dt, fwd, strafe, keys.has('ShiftLeft') || keys.has('ShiftRight') || !!touch?.run);
   } else {
     updateWalker(walker, dt, 0, 0, false);     // parado: só assenta no chão
@@ -406,9 +437,21 @@ function frame(now) {
     cam.ex = walker.eyeX; cam.ey = walker.eyeY; cam.ez = walker.eyeZ;
     cam.yaw = walker.yaw; cam.pitch = walker.pitch; cam.roll = walker.roll; cam.pitchBob = walker.pitchBob; cam.fovKick = walker.fovKick;
   }
+  // Sentado: a câmera desliza até o assento (e volta ao levantar); respiração suave.
+  if (!bp && !free.on) {
+    sit.k = Math.max(0, Math.min(1, sit.k + (sit.on ? dt / 1.6 : -dt / 1.2)));
+    if (sit.k > 0 && sit.spot) {
+      const e = ease01(sit.k), s = sit.spot, sw = Math.sin(now / 1000 * 0.9) * 0.004;
+      cam.ex += (s.x - cam.ex) * e; cam.ez += (s.z - cam.ez) * e; cam.ey += (s.y + SIT_EYE + sw - cam.ey) * e;
+      cam.pitchBob = 0; cam.fovKick = 0; cam.roll *= 1 - e;
+    }
+    const sh = $('sit'), want = sit.on ? (touch ? 'standTap' : 'standKey') : (!locked && !AUTO && !touch) || !walker || bench.active || free.on || !nearSeat() ? null : (touch ? 'sitTap' : 'sitKey');
+    const txt = want && (sit.on || sit.k === 0) ? t(want) : null;
+    if (txt) { if (sh.hidden || sh.textContent !== txt) { sh.textContent = txt; sh.hidden = false; } } else if (!sh.hidden) sh.hidden = true;
+  }
   // Marcos da caminhada: mensagens únicas ao chegar a cada ponto (bancos, lago).
   if (!free.on && terrain) for (const m of milestones) {
-    if (!m.done && Math.hypot(walker.x - m.x, walker.z - m.z) < m.r) { m.done = true; toast(m.msg, 6000); }
+    if (!m.done && Math.hypot(walker.x - m.x, walker.z - m.z) < m.r) { m.done = true; toast(m.msg, 6000); if (m.sunset) startSunset(); }
   }
   cam.time = bp ? bp.t + 100 : now / 1000;
   // Fauna.
@@ -419,7 +462,7 @@ function frame(now) {
   if (!free.on && walker.stepEvent) audio.footstep(surfaceAt(terrain.data, walker.x, walker.z, weather.snow), walker.lastStepSpeed, walker.stepEvent);
   audioT += dt;
   if (audioT > 0.1) {
-    audio.update(audioT, { wind: weather.wind, alt: free.on ? free.y : walker.groundY, x: free.on ? free.x : walker.x, z: free.on ? free.z : walker.z, sunElev: sky.elevation, effort: walker.effort, breath: walker.breath, meadow: meadowAt(terrain.data, walker.x, walker.z), inForest: false });
+    audio.update(audioT, { wind: weather.wind, alt: free.on ? free.y : walker.groundY, x: free.on ? free.x : walker.x, z: free.on ? free.z : walker.z, sunElev: sky.elevation, night: sky.night, effort: walker.effort, breath: walker.breath, meadow: meadowAt(terrain.data, walker.x, walker.z), inForest: false });
     audioT = 0;
   }
   const c0 = performance.now();
@@ -459,6 +502,7 @@ function frame(now) {
 // ---------- Boot ----------
 const milestones = [];
 let benchCtx = null;      // dados para o passeio do benchmark
+let seats = [];           // bancos do mirante: { x, y, z } (voltados para o lago)
 let viewpoint = null;     // fim da trilha: mirante do Riffelsee
 async function boot() {
   try {
@@ -478,11 +522,12 @@ async function boot() {
     forest.tufts = tufts; forest.rockList = rocks; window.__forest = forest;   // inspeção em ferramentas/depuração
     const kEnd = terrain.trail.len - 1;
     viewpoint = { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd] };
+    const bd = lm.benches.data(); seats = [lm.benches.n - 2, lm.benches.n - 1].filter((i) => i >= 0).map((i) => ({ x: bd[i * 8], y: bd[i * 8 + 1], z: bd[i * 8 + 2] }));
     const sg = lm.signs.data(), last = (lm.signs.n - 1) * 8;
     benchCtx = { trail: terrain.trail, heightAt: (x, z) => heightAt(terrain.data, x, z), waterLevel: WATER_LEVEL, lake: LAKE, viewpoint,
       signs: Array.from({ length: lm.signs.n }, (_, i) => ({ x: sg[i * 8], z: sg[i * 8 + 2] })), landmark: { x: sg[last], z: sg[last + 2] } };
     milestones.push({ x: LAKE.x, z: LAKE.z, r: 140, msg: t('msgLake'), done: false },
-      { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd], r: 22, msg: t('msgViewpoint'), done: false });
+      { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd], r: 22, msg: t('msgViewpoint'), done: false, sunset: true });
     const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
     herd = new Herd(terrain.data, bellSpots, 5);
     birds = new Birds(terrain.data, 6);
@@ -540,7 +585,7 @@ async function boot() {
       setStatus(t(touchMode ? 'tapToEnter' : 'clickToEnter'));
     }
     window.__walk = { audio,
-      ready: true, free, backend: renderer.backend, renderer, walker, state, weather, cam,
+      ready: true, free, backend: renderer.backend, renderer, walker, state, weather, cam, sit, get seats() { return seats; }, get hourGoal() { return hourGoal; }, startSunset,
       startRecording() { frameN = 0; recording = true; renderer.gpuSamples.length = 0; renderer.recording = true; },
       stopRecording() { recording = false; renderer.recording = false; return { frames: Array.from(frameLog.subarray(1, frameN)), cpu: Array.from(cpuLog.subarray(1, frameN)), gpu: renderer.gpuSamples.slice() }; },
       setHour(h) { state.hour = h; state.timeFlow = 0; },

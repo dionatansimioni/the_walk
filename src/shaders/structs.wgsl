@@ -17,4 +17,7 @@ struct Globals {
   shadowVP0: mat4x4f,   // sombras do sol: cascata próxima
   shadowVP1: mat4x4f,   // cascata distante
   shadowInfo: vec4f,    // meia-largura 0, meia-largura 1, ligado (0/1), 0
+  moon: vec4f,          // xyz direção PARA a Lua, w 0
+  astro: vec4f,         // cos H, sin H (rotação do céu estrelado), visibilidade do disco solar, 0
+  sunTrue: vec4f,       // xyz posição real do Sol (G.sun é a direção da luz: Lua à noite)
 }

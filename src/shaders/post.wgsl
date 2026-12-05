@@ -30,7 +30,7 @@ fn linZ(p: vec2i) -> f32 {
 // (2·z − z₁ − z₂ > 0 quando as duas vizinhas estão mais perto), o que dispensa normais e ignora planos inclinados.
 fn ssao(pix: vec2f) -> f32 {
   let zc = linZ(vec2i(pix));
-  if (zc > 400.0) { return 1.0; }
+  if (zc > 110.0) { return 1.0; }   // só campo próximo: a distância a concavidade em pixels vira ruído em grade
   let R = clamp(0.7 * G.lake.w / zc, 3.0, 48.0);            // raio de ~0,7 m projetado, limitado em px
   let rot = fract(52.9829189 * fract(dot(pix, vec2f(0.06711056, 0.00583715)))) * 6.2831853;
   var occ = 0.0;
@@ -43,23 +43,30 @@ fn ssao(pix: vec2f) -> f32 {
     let c = (2.0 * zc - z1 - z2);
     occ += clamp(c / (0.35 * w), 0.0, 1.0) * (1.0 - smoothstep(0.7, 2.2, max(zc - z1, zc - z2)));   // ignora grandes saltos (silhuetas)
   }
-  return 1.0 - 0.55 * occ / 6.0;
+  return 1.0 - 0.55 * occ / 6.0 * (1.0 - smoothstep(35.0, 110.0, zc));
 }
 
 @fragment
 fn fs(i: VOut) -> @location(0) vec4f {
   var c = textureSampleLevel(hdr, samp, i.uv, 0.0).rgb;
   c *= ssao(i.uv * G.screen.xy);
-  // Bloom barato: média de amostras em anel (só realça o que passa de ~1.5).
+  // Bloom: espiral de 24 amostras com rotação por pixel (ruído de gradiente intercalado) e pesos gaussianos.
+  // Sem anéis regulares (que viravam "pétalas" ao redor do sol): o resíduo é grão fino, escondido pelo grão de filme.
   var bl = vec3f(0.0);
   let px = G.screen.zw;
-  for (var k = 0; k < 8; k++) {
-    let a = f32(k) * 0.785398;
-    let o = vec2f(cos(a), sin(a));
-    bl += max(textureSampleLevel(hdr, samp, i.uv + o * px * 7.0, 0.0).rgb - vec3f(1.4), vec3f(0.0));
-    bl += max(textureSampleLevel(hdr, samp, i.uv + o * px * 19.0, 0.0).rgb - vec3f(1.4), vec3f(0.0)) * 0.7;
+  let sc = G.screen.y / 1080.0;
+  let rot = fract(52.9829189 * fract(dot(i.pos.xy, vec2f(0.06711056, 0.00583715)))) * 6.2831853;
+  var wsum = 0.0;
+  for (var k = 0; k < 24; k++) {
+    let fk = (f32(k) + 0.5) / 24.0;
+    let r = 46.0 * sc * fk * fk + 2.0;                        // mais amostras perto, cauda longa
+    let a = rot + f32(k) * 2.399963;
+    let w = exp(-fk * fk * 3.2) + 0.06;
+    let s = textureSampleLevel(hdr, samp, i.uv + vec2f(cos(a), sin(a)) * r * px, 0.0).rgb;
+    bl += min(max(s - vec3f(1.2), vec3f(0.0)), vec3f(6.0)) * w;
+    wsum += w;
   }
-  c += bl * 0.045;
+  c += bl / wsum * 0.34;
 
   c *= G.misc.x;
   // Balanço de cor: sombras levemente frias, luzes quentes.

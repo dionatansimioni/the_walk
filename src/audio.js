@@ -115,8 +115,9 @@ export class WalkAudio {
     const wind = clamp(0.12 + s.wind * 0.55 + alt * 0.35, 0, 1) * (0.55 + 0.9 * this.gust);
     if (this.real) {
       this.windLowG.gain.value = 0; this.windHighG.gain.value = 0; this.waterG.gain.value = 0;
-      this.rWindG.gain.setTargetAtTime(Math.min(1, 0.05 + wind * 0.75) * (s.inForest ? 0.8 : 1), t, 0.3);
-      this.rWindF.frequency.setTargetAtTime(1400 + wind * 5200, t, 0.4);
+      // Vento suave e grave: ganho baixo e filtro passa-baixa escuro (o assobio agudo era o que "cortava").
+      this.rWindG.gain.setTargetAtTime((0.015 + wind * wind * 0.17) * (s.inForest ? 0.7 : 1) * (1 - 0.35 * (s.night || 0)), t, 0.6);
+      this.rWindF.frequency.setTargetAtTime(380 + wind * 1100, t, 0.6);
     } else
     this.windLowG.gain.setTargetAtTime(wind * 0.30, t, 0.25);
     if (!this.real) {

@@ -54,3 +54,19 @@ test('máximo é a média do 1% mais rápido (quadro isolado não distorce)', ()
   const s = computeStats([0.4, ...Array(999).fill(16.667)]);
   assert.ok(s.maxFps < 70, String(s.maxFps));
 });
+
+test('sobrevoo do vale: câmera suave (sem tremor): aceleração e giro por quadro pequenos', () => {
+  const i4 = shots.findIndex((s) => s.name === 'shot4'); let t0 = 0; for (let i = 0; i < i4; i++) t0 += shots[i].dur;
+  const dt = 1 / 60; let worstAcc = 0, worstYaw = 0;
+  for (let t = t0 + 0.5; t < t0 + shots[i4].dur - 0.5; t += dt) {
+    const a = sampleTour(shots, t - dt), b = sampleTour(shots, t), c = sampleTour(shots, t + dt);
+    worstAcc = Math.max(worstAcc, Math.hypot(a.x - 2 * b.x + c.x, a.y - 2 * b.y + c.y, a.z - 2 * b.z + c.z));
+    worstYaw = Math.max(worstYaw, Math.abs(a.yaw - 2 * b.yaw + c.yaw));
+  }
+  assert.ok(worstAcc < 0.06, `aceleração por quadro² = ${worstAcc}`);
+  assert.ok(worstYaw < 0.0008, `guinada por quadro² = ${worstYaw}`);
+});
+test('hora do dia: cresce sempre e o último plano (lago) termina à noite', () => {
+  let prev = -1; for (let t = 0; t < total; t += 0.5) { const h = sampleTour(shots, t).hour; assert.ok(h >= prev); prev = h; }
+  assert.ok(sampleTour(shots, total).hour > 21 && sampleTour(shots, 0).hour < 11);
+});
