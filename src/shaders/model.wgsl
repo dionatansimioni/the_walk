@@ -68,7 +68,12 @@ fn vs(@location(0) lp: vec3f, @location(1) ln: vec3f, @location(2) lc: vec3f, @l
   let gust = sin(G.cam.w * 0.8 + A.x * 0.01 + A.z * 0.008) * 0.5 + 0.5;
   p.x += (sin(G.cam.w * 1.3 + ph) * 0.6 + gust * 0.9 * wnd + sin(G.cam.w * 3.1 + ph * 2.0) * 0.12) * w2 * amp * 0.12;
   p.z += sin(G.cam.w * 1.1 + ph + 1.7) * w2 * amp * 0.07;
-  let wpos = vec3f(p.x * c + p.z * sn, p.y, -p.x * sn + p.z * c) + A.xyz;
+  var wpos = vec3f(p.x * c + p.z * sn, p.y, -p.x * sn + p.z * c) + A.xyz;
+  // Rajadas: as copas se inclinam na direção do vento (metros no topo) e a folhagem vibra.
+  let gv = gustAt(A.xz);
+  let lean = gv * w2 * s * 0.6 * (0.85 + 0.15 * sin(G.cam.w * 2.1 + ph));
+  wpos += vec3f(0.8 * lean, 0.0, 0.6 * lean);
+  if (cls > 3.5) { wpos += vec3f(sin(G.cam.w * 6.0 + ph * 3.0), sin(G.cam.w * 7.3 + ph), cos(G.cam.w * 5.1 + ph * 2.0)) * gv * 0.035 * sw * s; }
   var o: VOut;
   o.wp = wpos;
   o.nrm = vec3f(ln.x * c + ln.z * sn, ln.y, -ln.x * sn + ln.z * c);
@@ -93,6 +98,7 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let tint3 = mix(vec3f(0.80, 0.92, 0.78), vec3f(1.25, 1.1, 0.8), i.tint);
   let shade = 0.55 + 0.9 * nz * nz2 + 0.2 * nz;
   var base = select(i.col * tint3 * shade, pow(ft.rgb, vec3f(2.2)) * i.col * tint3 * (0.75 + 0.5 * nz), isFol);
+  if (isFol && fl > 2.5) { base += vec3f(0.030, 0.042, 0.012); }     // folhagem baixa (samambaias/touceiras): piso de cor oliva, não preto
   if (i.cls > 0.5 && i.cls < 3.5) {                                    // textura fotográfica em espaço do mundo (triplanar)
     let dd = distance(G.cam.xyz, i.wp);
     var dl = 5; var tl = 1.1;

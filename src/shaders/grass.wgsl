@@ -37,11 +37,11 @@ fn gen(@builtin(global_invocation_id) id: vec3u) {
     if (dot(G.planes[k].xyz, c.xyz) + G.planes[k].w < -1.4) { return; }
   }
   let boost = 1.0 + smoothstep(12.0, RADIUS, dist) * 1.6;
-  let hs = (0.30 + 0.42 * hash21(cell + 5.5)) * boost * (0.6 + 0.6 * gm.grass) * (1.0 - tf.z * 0.5);
+  let hs = (0.24 + 0.36 * hash21(cell + 5.5)) * boost * (0.6 + 0.6 * gm.grass) * (1.0 - tf.z * 0.5);
   let slot = atomicAdd(&args[1], 1u);
   tuftsW[slot * 2u] = vec4f(wp, hs);
   // Cor-base: albedo do solo reforçado e esverdeado; w = semente para variações.
-  let tint = vec3f(0.70 + 0.5 * r4, 1.0, 0.55 + 0.35 * hash21(cell + 9.1));
+  let tint = vec3f(0.84 + 0.3 * r4, 1.0, 0.72 + 0.25 * hash21(cell + 9.1));
   tuftsW[slot * 2u + 1u] = vec4f(clamp(gm.alb * 1.05 * tint + vec3f(0.004, 0.012, 0.0), vec3f(0.0), vec3f(0.5)), hash21(cell + 2.2));
 }
 
@@ -64,7 +64,7 @@ fn bladePoint(base: vec3f, hs: f32, seed: f32, blade: u32, t: f32, side: f32, wi
   let ang = hash11(bs) * 6.2831;
   let off = rot2(vec2f(0.0, 0.09 * hash11(bs + 1.0)), hash11(bs + 2.0) * 6.2831);
   let H = hs * (0.62 + 0.55 * hash11(bs + 3.0));
-  let W = 0.0165 * (0.8 + 0.5 * hash11(bs + 4.0)) * widthMul * (0.7 + 0.3 * min(hs, 2.0));
+  let W = 0.0135 * (0.8 + 0.5 * hash11(bs + 4.0)) * widthMul * (0.7 + 0.3 * min(hs, 2.0));
   let fwd = vec2f(cos(ang), sin(ang));
   let perp = vec2f(-fwd.y, fwd.x);
   // Curvatura natural + vento (ondas que viajam pelo prado + rajadas).
@@ -75,6 +75,7 @@ fn bladePoint(base: vec3f, hs: f32, seed: f32, blade: u32, t: f32, side: f32, wi
   let tt = t * t;
   var p = base + vec3f(off.x, 0.0, off.y);
   p += vec3f(fwd.x, 0.0, fwd.y) * bend * tt + vec3f(1.0, 0.0, 0.35) * sway * tt;
+  p += vec3f(0.8, 0.0, 0.6) * gustAt(base.xz) * 0.32 * H * tt * (0.8 + 0.2 * sin(G.cam.w * 3.0 + ph));
   p.y += H * t * (1.0 - 0.25 * tt * (bend / max(H, 0.01)));
   p += vec3f(perp.x, 0.0, perp.y) * side * W * (1.0 - 0.92 * t);
   return p;
@@ -107,7 +108,7 @@ fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut 
     wp = bladePoint(base, hs, seed, blade, t, side * rowW[row], 1.0);
     // Cor: raiz escura (oclusão) → ponta clara, com variação por talo.
     let bv = hash11(seed * 13.0 + f32(blade));
-    col = col * mix(0.32, 1.15, pow(t, 0.7)) * (0.85 + 0.3 * bv);
+    col = col * mix(0.44, 1.12, pow(t, 0.7)) * (0.85 + 0.3 * bv);
     col = mix(col, col * vec3f(1.5, 1.25, 0.6), smoothstep(0.7, 1.0, hash11(seed * 5.0)) * t * 0.7);   // pontas secas
     nrm = normalize(vec3f(0.0, 1.0, 0.0) + vec3f(hash11(seed + f32(blade)) - 0.5, 0.0, hash11(seed * 3.0 + f32(blade)) - 0.5) * 0.8);
   } else {

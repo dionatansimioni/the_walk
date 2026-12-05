@@ -246,3 +246,19 @@ export function butterflyMesh() {
   }
   return b.float32();
 }
+
+/** Partícula de poeira/pólen: pequeno octaedro claro (o tamanho vem da escala da instância). */
+export function moteMesh() {
+  const b = new MeshBuilder(), c = [1.0, 0.97, 0.88];
+  const T = [0, 1, 0], B = [0, -1, 0], P = [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]];
+  for (let i = 0; i < 4; i++) { const p = P[i], q = P[(i + 1) % 4]; b.tri(T, p, q, c); b.tri(B, q, p, c); }
+  return b.float32();
+}
+/** Folha solta (~1 m de comprimento, escalada pela instância): contorno de 6 triângulos; as bordas esvoaçam (sway = 1). */
+export function leafMesh() {
+  const b = new MeshBuilder(), c = [0.5, 0.42, 0.2];
+  const S = [[0, 0, -0.5, 0], [-0.26, 0, -0.18, 1], [-0.3, 0, 0.1, 1], [0, 0, 0.5, 0.3], [0.3, 0, 0.1, 1], [0.26, 0, -0.18, 1]];
+  const mid = [0, 0, 0];
+  for (let i = 0; i < 6; i++) { const p = S[i], q = S[(i + 1) % 6]; b.tri(mid, [p[0], p[1], p[2]], [q[0], q[1], q[2]], c, c, c, 0, p[3], q[3]); b.tri(mid, [q[0], q[1], q[2]], [p[0], p[1], p[2]], c, c, c, 0, q[3], p[3]); }
+  return b.float32();
+}

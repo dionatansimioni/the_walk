@@ -28,7 +28,7 @@ The language (English/Português) follows the browser and can be changed on the 
 
 ## Sunset at the lake
 
-Reaching the viewpoint at the end of the trail triggers a smooth glide to **sunset** (the clock is solar time, so the sun touches the horizon around 18:40 in this season and place). From there time flows on its own (`[` `]` change it, `P` pauses) into dusk and **night**: stars that twinkle and rotate with the hours, the Milky Way, occasional shooting stars and a waxing gibbous **Moon** with correct phase, maria and craters, whose cold light casts shadows and is mirrored in the lake. Press `E` next to one of the two benches at the viewpoint (or tap the prompt on a phone) to **sit down** and just watch; time then passes a little faster.
+Arrival at the viewpoint coincides with **sunset**: the closer you get (from ~900 m), the more the clock is smoothly pulled towards it, even if you flew or jumped there (the clock is solar time, so the sun touches the horizon around 18:40 in this season and place). From there time flows on its own (`[` `]` change it, `P` pauses) into dusk and **night**: stars that twinkle and rotate with the hours, the Milky Way, occasional shooting stars and a waxing gibbous **Moon** with correct phase, maria and craters, whose cold light casts shadows and is mirrored in the lake. Press `E` next to one of the two benches at the viewpoint (or tap the prompt on a phone) to **sit down** and just watch; time then passes a little faster.
 
 ## Benchmark
 

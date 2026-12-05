@@ -112,18 +112,18 @@ export class WalkAudio {
     if (this.gustT <= 0) { this.gustT = 1.5 + Math.random() * 3; this.gustTarget = Math.random(); }
     this.gust += (this.gustTarget - this.gust) * (1 - Math.exp(-dt / 1.6));
     const alt = clamp((s.alt - 1700) / 1200, 0, 1);
-    const wind = clamp(0.12 + s.wind * 0.55 + alt * 0.35, 0, 1) * (0.55 + 0.9 * this.gust);
+    // Vento: base muito baixa e grave; só as rajadas (breeze, a mesma que move as árvores) o fazem subir um pouco.
+    const br = s.breeze ?? 0.3;
+    const wind = clamp(0.1 + s.wind * 0.35 + alt * 0.15, 0, 1) * (0.35 + 0.65 * br);
     if (this.real) {
       this.windLowG.gain.value = 0; this.windHighG.gain.value = 0; this.waterG.gain.value = 0;
-      // Vento suave e grave: ganho baixo e filtro passa-baixa escuro (o assobio agudo era o que "cortava").
-      this.rWindG.gain.setTargetAtTime((0.015 + wind * wind * 0.17) * (s.inForest ? 0.7 : 1) * (1 - 0.35 * (s.night || 0)), t, 0.6);
-      this.rWindF.frequency.setTargetAtTime(380 + wind * 1100, t, 0.6);
-    } else
-    this.windLowG.gain.setTargetAtTime(wind * 0.30, t, 0.25);
-    if (!this.real) {
-      this.windHighG.gain.setTargetAtTime(wind * wind * 0.22 * (s.inForest ? 1.5 : 1), t, 0.25);
-      this.windHighF.frequency.setTargetAtTime(700 + wind * 1500, t, 0.3);
-      this.windLowF.frequency.setTargetAtTime(220 + wind * 420, t, 0.3);
+      this.rWindG.gain.setTargetAtTime((0.004 + wind * wind * 0.06 + br * 0.012) * (s.inForest ? 0.7 : 1) * (1 - 0.35 * (s.night || 0)), t, 0.9);
+      this.rWindF.frequency.setTargetAtTime(230 + wind * 420 + br * 160, t, 0.9);
+    } else {
+      this.windLowG.gain.setTargetAtTime(wind * 0.08, t, 0.5);
+      this.windHighG.gain.setTargetAtTime(wind * wind * 0.04, t, 0.5);
+      this.windHighF.frequency.setTargetAtTime(500 + wind * 700, t, 0.5);
+      this.windLowF.frequency.setTargetAtTime(160 + wind * 220, t, 0.5);
     }
     // Água: perto do lago.
     const dl = Math.hypot(s.x - LAKE.x, s.z - LAKE.z) - LAKE.r * 0.7;

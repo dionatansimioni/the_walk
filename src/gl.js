@@ -319,7 +319,7 @@ export class GLRenderer {
     const sunUp = sky.sunDir[1] > 0.03 && !this.off.has('shadows');
     g[132] = CASCADES[0].half; g[133] = CASCADES[1].half; g[134] = sunUp ? 1 : 0; g[135] = NEAR;
     g[136] = sky.moonDir[0]; g[137] = sky.moonDir[1]; g[138] = sky.moonDir[2]; g[139] = 0;
-    g[140] = sky.skyCos; g[141] = sky.skySin; g[142] = sky.sunVis; g[143] = 0;
+    g[140] = sky.skyCos; g[141] = sky.skySin; g[142] = sky.sunVis; g[143] = s.breeze || 0;
     g[144] = sky.trueSunDir[0]; g[145] = sky.trueSunDir[1]; g[146] = sky.trueSunDir[2]; g[147] = 0;
     this.cas = null;
     if (sunUp) {

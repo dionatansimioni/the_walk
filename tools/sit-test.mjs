@@ -20,9 +20,10 @@ try {
   // andar levanta
   await page.mouse.move(150, 300); await page.mouse.down(); await page.mouse.move(150, 230, { steps: 4 }); await page.waitForTimeout(1800); await page.mouse.up();
   check(await page.evaluate(() => !window.__walk.sit.on && window.__walk.sit.k < 0.5), 'andar levanta do banco');
-  // pôr do sol automático (hora livre): ao chegar ao mirante a hora desliza até ~18:42
-  await page.evaluate(() => { window.__walk.state.hour = 12; window.__walk.startSunset(); });
-  check(await page.evaluate(() => window.__walk.hourGoal != null), 'startSunset ativa o deslize de hora');
+  // chegada = pôr do sol: perto do mirante a hora é puxada para ~18:42, de forma suave e só para frente
+  const h = await page.evaluate(async () => { const w = window.__walk; w.state.hour = 12; const hs = [12]; for (let i = 0; i < 5; i++) { await new Promise((r) => setTimeout(r, 1000)); hs.push(w.state.hour); } return hs; });
+  check(h[5] > 12.4 && h.every((x, i) => i === 0 || x >= h[i - 1]), `hora sobe suavemente ao chegar (${h.map((x) => x.toFixed(2)).join(' → ')})`);
+  check(await page.evaluate(() => { const w = window.__walk; return Math.abs(w.approachHour(0) - 18.7) < 1e-9 && w.approachHour(2000) < 16.4 && w.approachHour(500) > w.approachHour(800); }), 'hora alvo cresce com a aproximação');
   check(await page.evaluate(() => window.__walk.errors.length === 0), 'sem erros de renderização');
 } catch (e) { console.log('FALHA:', e.message); ok = false; }
 for (const l of logs.filter((l) => /pageerror/.test(l))) { console.log(l); ok = false; }

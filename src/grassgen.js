@@ -70,7 +70,7 @@ export class GrassGen {
         const r4 = hash(ix, iz, 4);
         if (r4 > dens) continue;
         const boost = 1 + smooth(12, R, dist) * 1.6;
-        const hs = (0.30 + 0.42 * hash(ix, iz, 5)) * boost * (0.6 + 0.6 * dens) * (1 - forest * 0.5);
+        const hs = (0.24 + 0.36 * hash(ix, iz, 5)) * boost * (0.6 + 0.6 * dens) * (1 - forest * 0.5);
         // Cor: verde-viçoso ↔ seco com a altitude e ruído de baixa frequência; chão de floresta escurece.
         const n1 = 0.5 + 0.25 * Math.sin(gx * 0.011 + Math.sin(gz * 0.007) * 2) + 0.25 * Math.sin(gz * 0.013 - gx * 0.005);
         const dry = Math.min(1, smooth(0.35, 0.85, n1) * 0.55 + smooth(1850, 2350, h) * 0.55), tun = smooth(2200, 2650, h);
@@ -81,7 +81,7 @@ export class GrassGen {
           cr = cr * 0.25 + lr * 0.75; cg = cg * 0.25 + lg * 0.75; cb = cb * 0.25 + lb * 0.75;
         }
         const k = (0.7 + 0.5 * n1) * (this.rgb ? 0.72 : 1.45), fo = 1 - forest * 0.6;   // 1.0: iguala o brilho da grama ao do WebGPU
-        const t1 = 0.70 + 0.5 * r4, t3 = 0.55 + 0.35 * hash(ix, iz, 6), o = this.count++ * TUFT_FLOATS;
+        const t1 = 0.84 + 0.3 * r4, t3 = 0.72 + 0.25 * hash(ix, iz, 6), o = this.count++ * TUFT_FLOATS;
         back[o] = gx; back[o + 1] = h; back[o + 2] = gz; back[o + 3] = hs;
         back[o + 4] = Math.min(0.5, cr * k * t1 * fo + 0.004); back[o + 5] = Math.min(0.5, cg * k * fo * (this.rgb ? 0.9 : 1) + 0.012); back[o + 6] = Math.min(0.5, cb * k * t3 * fo);
         back[o + 7] = hash(ix, iz, 7);

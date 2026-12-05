@@ -97,6 +97,12 @@ fn skyBase(d: vec3f) -> vec3f {
 }
 
 
+// Rajada local 0..1: manchas de vento que viajam na direção WIND_DIR (breeze.js); G.astro.w = brisa global.
+fn gustAt(xz: vec2f) -> f32 {
+  let q = (xz - vec2f(0.8, 0.6) * G.cam.w * 8.0) * 0.018;
+  return G.astro.w * (0.12 + 0.88 * smoothstep(0.35, 0.8, vnoise(q) * 0.7 + vnoise(q * 2.3 + 4.0) * 0.3));
+}
+
 // ---------- Corpos celestes ----------
 const LAT: f32 = 0.811578;   // 46,5° (atmosphere.js)
 // Direção do mundo -> referencial celeste (estrelas fixas). Espelha toCelestial() de atmosphere.js.
@@ -234,7 +240,7 @@ fn moonDisc(d: vec3f) -> vec3f {
 
 // Céu noturno (estrelas, Via Láctea, estrela cadente, Lua); usado no céu e no reflexo do lago.
 fn nightSky(d: vec3f) -> vec3f {
-  var col = moonDisc(d);
+  var col = moonDisc(d) * (0.06 + 0.94 * smoothstep(0.8, 2.0, G.misc.x));   // de dia a Lua some no céu claro
   let night = G.ambient.w;
   if (night > 0.02 && d.y > -0.05) {
     let dc = toCelestial(d);

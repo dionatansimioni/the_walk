@@ -28,7 +28,7 @@ Se o seu Chrome/Firefox/Vivaldi não tiver WebGPU, o modo Automático usa WebGL2
 
 ## Pôr do sol no lago
 
-Chegar ao mirante no fim da trilha faz a hora deslizar suavemente até o **pôr do sol** (o relógio é hora solar: nesta época e lugar o sol toca o horizonte por volta de 18:40). Dali o tempo segue sozinho (`[` `]` mudam, `P` pausa) até o crepúsculo e a **noite**: estrelas que cintilam e giram com as horas, a Via Láctea, estrelas cadentes ocasionais e uma **Lua** crescente gibosa com fase correta, mares e crateras, cuja luz fria projeta sombras e se reflete no lago. Pressione `E` ao lado de um dos dois bancos do mirante (ou toque no aviso, no celular) para **sentar** e só contemplar; sentado, o tempo passa um pouco mais rápido.
+A chegada ao mirante coincide com o **pôr do sol**: quanto mais perto (a partir de ~900 m), mais o relógio é puxado suavemente até ele, mesmo que você tenha voado ou saltado até lá (o relógio é hora solar: nesta época e lugar o sol toca o horizonte por volta de 18:40). Dali o tempo segue sozinho (`[` `]` mudam, `P` pausa) até o crepúsculo e a **noite**: estrelas que cintilam e giram com as horas, a Via Láctea, estrelas cadentes ocasionais e uma **Lua** crescente gibosa com fase correta, mares e crateras, cuja luz fria projeta sombras e se reflete no lago. Pressione `E` ao lado de um dos dois bancos do mirante (ou toque no aviso, no celular) para **sentar** e só contemplar; sentado, o tempo passa um pouco mais rápido.
 
 ## Benchmark
 

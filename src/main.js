@@ -16,6 +16,8 @@ import deadlogBin from '../assets/models/deadlog.bin';
 import { t, setLang, applyLang, detectLang, getLang } from './i18n.js';
 import { buildShots, sampleTour, totalDuration, computeStats, BENCH_VERSION, WARMUP_S, WEATHER_IDX } from './benchmark.js';
 import { showResults, fpsSeries, resultText } from './benchui.js';
+import { breezeStrength } from './breeze.js';
+import { Motes, Leaves } from './ambient.js';
 import { TouchControls, isTouchDevice } from './touch.js';
 import benchBin from '../assets/models/bench.bin';
 import signBin from '../assets/models/sign.bin';
@@ -74,7 +76,7 @@ const keys = new Set();
 // Câmera livre (voo): V liga/desliga; WASD + Q/E (ou Espaço) para subir/descer; Shift = turbo; roda do mouse ajusta a velocidade.
 const free = { on: false, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, speed: 80 };
 let locked = false, yawInput = 0, pitchInput = 0;
-let renderer, walker, ground, terrain, herd, birds, butterflies;
+let renderer, walker, ground, terrain, herd, birds, butterflies, motes, leaves;
 const audio = new WalkAudio({ wind: windOpus, water: waterOpus, birds: birdsOpus, steps: stepsOpus });
 const sky = createSky();
 const cam = { ex: 0, ey: 0, ez: 0, yaw: 0, pitch: 0, roll: 0, pitchBob: 0, fovKick: 0, time: 0, sky, weather };
@@ -169,14 +171,17 @@ function toggleSit() {
   sit.spot = s; sit.on = true;
   walker.yaw = Math.atan2(-(LAKE.x - s.x), -(LAKE.z - s.z)); walker.pitch = 0.1;
 }
-// Pôr do sol automático ao chegar ao mirante: a hora desliza até `hourGoal` e depois segue o fluxo normal.
-const SUNSET_HOUR = 18.7;
-let hourGoal = null;
-function startSunset() {
-  if (params.has('t') || bench.active) return;
-  const d = (SUNSET_HOUR - state.hour + 24) % 24;
-  if (d > 14 || d < 0.05) return;                       // já é noite (ou já é o pôr do sol): não volta atrás
-  hourGoal = SUNSET_HOUR; toast(t('msgSunset'), 5000);
+// Chegada = pôr do sol: a hora alvo sobe com a aproximação do mirante (16h20 a 900 m → 18h42 ao chegar) e a hora real
+// é puxada até ela com aceleração suave (nunca volta atrás; vale também para quem chega voando ou com a tecla G).
+const SUNSET_HOUR = 18.7, APPROACH_FAR = 900, APPROACH_NEAR = 40, APPROACH_SPAN = 2.4, APPROACH_MAX_RATE = 0.12;   // horas, m, m, h, h/s
+const approachHour = (d) => { const u = Math.min(1, Math.max(0, (d - APPROACH_NEAR) / (APPROACH_FAR - APPROACH_NEAR))); return SUNSET_HOUR - APPROACH_SPAN * u * u * (3 - 2 * u); };
+/** Taxa extra (h/s) para a hora real alcançar a hora alvo da aproximação; 0 se já passou dela ou se a hora é fixa. */
+function approachPull(hour, cx, cz) {
+  if (!viewpoint || params.has('t')) return 0;
+  const d = Math.hypot(cx - viewpoint.x, cz - viewpoint.z);
+  if (d > APPROACH_FAR) return 0;
+  const delta = (approachHour(d) - hour + 24) % 24;
+  return delta > 1e-3 && delta < 14 ? Math.min(APPROACH_MAX_RATE, delta * 0.25) : 0;
 }
 for (const ev of ['pointerdown', 'pointerup', 'touchstart']) $('sit').addEventListener(ev, (e) => e.stopPropagation());   // não vira arrasto de olhar
 $('sit').addEventListener('click', () => { toggleSit(); $('sit').blur(); });
@@ -379,11 +384,8 @@ function frame(now) {
     if (keys.has('BracketRight') || keys.has('Period')) rate += 0.6;
     if (keys.has('BracketLeft') || keys.has('Comma')) rate -= 0.6;
     if (sit.on) rate *= 2;                                       // sentado, o tempo passa um pouco mais rápido
-    if (hourGoal != null) {                                      // deslize automático até o pôr do sol
-      const d = (hourGoal - state.hour + 24) % 24, st = Math.min(d, 0.5 * dt);
-      if (d > 14) hourGoal = null;                               // já passou (ex.: o jogador avançou a hora): cancela
-      else { state.hour = (state.hour + st) % 24; if (d - st < 1e-3) hourGoal = null; }
-    } else state.hour = (state.hour + rate * dt + 24) % 24;
+    if (!state.paused) rate = Math.max(rate, approachPull(state.hour, cam.ex, cam.ez));
+    state.hour = (state.hour + rate * dt + 24) % 24;
   }
   if (bp) state.hour = bp.hour;
   // Clima: aproxima suavemente do preset escolhido.
@@ -451,18 +453,21 @@ function frame(now) {
   }
   // Marcos da caminhada: mensagens únicas ao chegar a cada ponto (bancos, lago).
   if (!free.on && terrain) for (const m of milestones) {
-    if (!m.done && Math.hypot(walker.x - m.x, walker.z - m.z) < m.r) { m.done = true; toast(m.msg, 6000); if (m.sunset) startSunset(); }
+    if (!m.done && Math.hypot(walker.x - m.x, walker.z - m.z) < m.r) { m.done = true; toast(m.msg, 6000); if (m.sunset) toast(t('msgSunset'), 5000); }
   }
   cam.time = bp ? bp.t + 100 : now / 1000;
+  cam.breeze = breezeStrength(cam.time, weather.wind);     // a mesma rajada move árvores, grama, folhas, poeira e o som do vento
   // Fauna.
   herd.update(dt); renderer.setByName.cows.update(herd.out);
   birds.update(dt, cam.time); renderer.setByName.birds.update(birds.out);
   butterflies.update(cam.time, walker.x, walker.z, meadowAt(terrain.data, walker.x, walker.z)); renderer.setByName.butterflies.update(butterflies.out);
+  motes.update(cam.time, dt, cam.ex, cam.ey, cam.ez, cam.breeze); renderer.setByName.motes.update(motes.out);
+  leaves.update(cam.time, dt, cam.ex, cam.ez, cam.breeze); renderer.setByName.leaves.update(leaves.out);
   // Áudio: passos e ambiente.
   if (!free.on && walker.stepEvent) audio.footstep(surfaceAt(terrain.data, walker.x, walker.z, weather.snow), walker.lastStepSpeed, walker.stepEvent);
   audioT += dt;
   if (audioT > 0.1) {
-    audio.update(audioT, { wind: weather.wind, alt: free.on ? free.y : walker.groundY, x: free.on ? free.x : walker.x, z: free.on ? free.z : walker.z, sunElev: sky.elevation, night: sky.night, effort: walker.effort, breath: walker.breath, meadow: meadowAt(terrain.data, walker.x, walker.z), inForest: false });
+    audio.update(audioT, { wind: weather.wind, breeze: cam.breeze, alt: free.on ? free.y : walker.groundY, x: free.on ? free.x : walker.x, z: free.on ? free.z : walker.z, sunElev: sky.elevation, night: sky.night, effort: walker.effort, breath: walker.breath, meadow: meadowAt(terrain.data, walker.x, walker.z), inForest: false });
     audioT = 0;
   }
   const c0 = performance.now();
@@ -532,6 +537,7 @@ async function boot() {
     herd = new Herd(terrain.data, bellSpots, 5);
     birds = new Birds(terrain.data, 6);
     butterflies = new Butterflies(terrain.data, 28);
+    motes = new Motes(170); leaves = new Leaves(terrain.data, 56);
     const fernModels = [fern0Bin, fern1Bin, fern2Bin, fern3Bin].map((b) => parseModel(b).map((l) => toGameMesh(l, { cls: 4, layer: 3, scale: 2.3, swayFromY: 0.9, color: [0.72, 0.9, 0.62] })));
     const realBoulder = parseModel(boulderBin).map((l) => mossify(toGameMesh(l, { cls: 2, color: [0.30, 0.285, 0.265], scale: 1.6 }), 0.8));
     const blenderModel = (bin, cls, color = [1, 1, 1]) => parseModel(bin).map((l) => toGameMesh(l, { cls, color }));   // tools/blender/make_signs.py
@@ -541,6 +547,8 @@ async function boot() {
       { name: 'cows', lods: [M.cowMesh(1)], instances: herd.out, dynamic: true, radius: 2 },
       { name: 'birds', lods: [M.birdMesh()], instances: birds.out, dynamic: true, radius: 6 },
       { name: 'butterflies', lods: [M.butterflyMesh()], instances: butterflies.out, dynamic: true, radius: 1 },
+      { name: 'motes', lods: [M.moteMesh()], instances: motes.out, dynamic: true, radius: 1 },
+      { name: 'leaves', lods: [M.leafMesh()], instances: leaves.out, dynamic: true, radius: 1 },
       ...[['spruce', spruceMesh, [180, 700, 9000], 9], ['larch', larchMesh, [180, 700, 9000], 8], ['arolla', arollaMesh, [160, 600, 9000], 6]].flatMap(([name, mk, dist, radius]) => {
         const parts = splitVariants(forest[name], TREE_VARIANTS);
         return parts.map((inst, v) => ({ name: name + v, lods: [mk(0, v + 1), mk(1, v + 1), mk(2, v + 1)], instances: inst, dist, radius }));
@@ -585,7 +593,7 @@ async function boot() {
       setStatus(t(touchMode ? 'tapToEnter' : 'clickToEnter'));
     }
     window.__walk = { audio,
-      ready: true, free, backend: renderer.backend, renderer, walker, state, weather, cam, sit, get seats() { return seats; }, get hourGoal() { return hourGoal; }, startSunset,
+      ready: true, free, backend: renderer.backend, renderer, walker, state, weather, cam, sit, get seats() { return seats; }, approachHour, approachPull,
       startRecording() { frameN = 0; recording = true; renderer.gpuSamples.length = 0; renderer.recording = true; },
       stopRecording() { recording = false; renderer.recording = false; return { frames: Array.from(frameLog.subarray(1, frameN)), cpu: Array.from(cpuLog.subarray(1, frameN)), gpu: renderer.gpuSamples.slice() }; },
       setHour(h) { state.hour = h; state.timeFlow = 0; },

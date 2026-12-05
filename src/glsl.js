@@ -75,6 +75,10 @@ vec3 skyBase(vec3 d){
   col+=vec3(0.42,0.20,0.30)*G.misc.y*anti*exp(-abs(y)*9.0)*0.55;
   return mix(col, G.horizon.rgb*0.45, clamp(-y*6.0,0.0,1.0));
 }
+float gustAt(vec2 xz){
+  vec2 q=(xz-vec2(0.8,0.6)*G.cam.w*8.0)*0.018;
+  return G.astro.w*(0.12+0.88*smoothstep(0.35,0.8,vnoise(q)*0.7+vnoise(q*2.3+4.0)*0.3));
+}
 // ---------- Corpos celestes (espelha funcs.wgsl) ----------
 const float LAT=0.811578;
 vec3 toCelestial(vec3 d){
@@ -163,7 +167,7 @@ vec3 moonDisc(vec3 d){
   return col;
 }
 vec3 nightSky(vec3 d){
-  vec3 col=moonDisc(d); float night=G.ambient.w;
+  vec3 col=moonDisc(d)*(0.06+0.94*smoothstep(0.8,2.0,G.misc.x)); float night=G.ambient.w;
   if(night>0.02&&d.y>-0.05){
     vec3 dc=toCelestial(d); float t=G.cam.w;
     vec3 st=starLayer(dc,60.0,0.15,0.22,1.0,t)*1.1+starLayer(dc,120.0,0.19,0.20,7.0,t)*0.8+starLayer(dc,240.0,0.24,0.19,13.0,t)*0.6;
@@ -440,6 +444,9 @@ void main(){
   p.x+=(sin(G.cam.w*1.3+ph)*0.6+gust*0.9*wnd+sin(G.cam.w*3.1+ph*2.0)*0.12)*w2*amp*0.12;
   p.z+=sin(G.cam.w*1.1+ph+1.7)*w2*amp*0.07;
   vec3 wpos=vec3(p.x*c+p.z*sn,p.y,-p.x*sn+p.z*c)+A.xyz;
+  float gv=gustAt(A.xz), lean=gv*w2*s*0.6*(0.85+0.15*sin(G.cam.w*2.1+ph));
+  wpos+=vec3(0.8*lean,0.0,0.6*lean);
+  if(cls>3.5) wpos+=vec3(sin(G.cam.w*6.0+ph*3.0),sin(G.cam.w*7.3+ph),cos(G.cam.w*5.1+ph*2.0))*gv*0.035*sw*s;
   vWp=wpos; vNrm=vec3(ln.x*c+ln.z*sn,ln.y,-ln.x*sn+ln.z*c); vCol=lc; vTint=B.y; vCls=cls; vUv=luv;
   gl_Position=G.viewProj*vec4(wpos,1.0);
 }`;
@@ -454,6 +461,7 @@ void main(){
   float alpha=isFol?clamp(ft.a*2.2,0.0,1.0):1.0;
   vec3 tint3=mix(vec3(0.80,0.92,0.78),vec3(1.25,1.1,0.8),vTint);
   vec3 base=isFol?pow(ft.rgb,vec3(2.2))*vCol*tint3*(0.75+0.5*nz):vCol*tint3*(0.55+0.9*nz*nz2+0.2*nz);
+  if(isFol&&fl>2.5) base+=vec3(0.030,0.042,0.012);
   if(vCls>0.5&&vCls<3.5){ float dd=distance(G.cam.xyz,vWp);
     int dl=5; float tl=1.1; if(vCls<1.5){ dl=4; tl=1.3; } else if(vCls<2.5){ dl=2; tl=1.6; }
     base*=detailTri(dl,vWp,n,tl,dd); n=normalize(n+detailNTri(dl,vWp,n,tl,dd)*0.9); }
@@ -477,13 +485,14 @@ vec3 bladePoint(vec3 base,float hs,float seed,int blade,float t,float side,float
   float bs=seed*31.7+float(blade)*7.13, ang=hash11(bs)*6.2831;
   vec2 off=rot2(vec2(0.0,0.09*hash11(bs+1.0)),hash11(bs+2.0)*6.2831);
   float H=hs*(0.62+0.55*hash11(bs+3.0));
-  float W=0.0165*(0.8+0.5*hash11(bs+4.0))*widthMul*(0.7+0.3*min(hs,2.0));
+  float W=0.0135*(0.8+0.5*hash11(bs+4.0))*widthMul*(0.7+0.3*min(hs,2.0));
   vec2 fwd=vec2(cos(ang),sin(ang)), perp=vec2(-fwd.y,fwd.x);
   float bend=(0.18+0.35*hash11(bs+5.0))*H, wnd=G.ground.w, ph=base.x*0.35+base.z*0.21;
   float sway=(sin(G.cam.w*(1.4+wnd*1.2)+ph)*0.6+sin(G.cam.w*2.7+ph*2.1)*0.25+0.3*(vnoise(base.xz*0.08+vec2(G.cam.w*0.4,0.0))-0.5)*4.0)*(0.04+0.16*wnd)*H;
   float tt=t*t;
   vec3 p=base+vec3(off.x,0.0,off.y);
   p+=vec3(fwd.x,0.0,fwd.y)*bend*tt+vec3(1.0,0.0,0.35)*sway*tt;
+  p+=vec3(0.8,0.0,0.6)*gustAt(base.xz)*0.32*H*tt*(0.8+0.2*sin(G.cam.w*3.0+ph));
   p.y+=H*t*(1.0-0.25*tt*(bend/max(H,0.01)));
   p+=vec3(perp.x,0.0,perp.y)*side*W*(1.0-0.92*t);
   return p;
@@ -509,7 +518,7 @@ void main(){
     float t=ROWT[row];
     wp=bladePoint(base,hs,seed,blade,t,side*ROWW[row],1.0);
     float bv=hash11(seed*13.0+float(blade));
-    col=col*mix(0.32,1.15,pow(t,0.7))*(0.85+0.3*bv);
+    col=col*mix(0.44,1.12,pow(t,0.7))*(0.85+0.3*bv);
     col=mix(col,col*vec3(1.5,1.25,0.6),smoothstep(0.7,1.0,hash11(seed*5.0))*t*0.7);
     nrm=normalize(vec3(0.0,1.0,0.0)+vec3(hash11(seed+float(blade))-0.5,0.0,hash11(seed*3.0+float(blade))-0.5)*0.8);
   } else {

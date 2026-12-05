@@ -2,7 +2,7 @@
 // Tudo aqui é lógica pura (sem DOM): trajetória da câmera em função do tempo e estatísticas dos quadros.
 // A interface está em src/benchui.js e a integração ao laço principal em src/main.js.
 
-export const BENCH_VERSION = '1.1';
+export const BENCH_VERSION = '1.2';
 export const WARMUP_S = 4;                 // pré-carga na primeira posição (não conta na pontuação)
 export const WEATHER_IDX = 1;              // "Nuvens esparsas": sombras de nuvens visíveis
 export const HOUR_START = 10.5, HOUR_DAY_END = 17.8, HOUR_END = 21.4;   // o último plano (lago) vai do fim da tarde até a noite

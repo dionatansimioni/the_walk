@@ -47,8 +47,11 @@ Chrome/Chromium: `chrome://flags/#enable-unsafe-webgpu` e `#enable-vulkan` (ou `
 
 `src/benchmark.js` (lógica pura, testada em `tests/benchmark.test.mjs`): `buildShots(ctx)` define 6 planos como funções `pose(u)` da trilha/marcos reais (câmera sempre acima do chão); `sampleTour(shots, t)` devolve pose, hora do dia e fade; `computeStats` calcula FPS médio/mín./máx. (média do 1% mais rápido)/1% piores e a pontuação. `src/benchui.js` desenha resultado e gráfico. Em `main.js`, `startBench/benchTick/endBench` assumem a câmera, fixam clima e hora, desligam a resolução dinâmica e gravam o tempo de cada quadro (rAF) após pré-carga que visita todas as cenas. Parâmetros de depuração: `benchspeed=N` (acelera; resultado marcado "não oficial"), `benchat=s` (começa no instante s). `tools/bench-test.mjs` roda nos dois backends.
 
+## Brisa e ar vivo
+`breeze.js` dá uma rajada global (`breezeStrength`, determinística no tempo) e a direção do vento. Chega aos shaders em `G.astro.w`; `gustAt()` (funcs.wgsl / glsl.js) a transforma em manchas de vento que viajam pelo terreno e inclinam as copas (VS dos modelos), fazem a folhagem vibrar e dobram a grama (VS da grama). `ambient.js` simula poeira/pólen (`Motes`) e `Leaves` levadas pelo vento como modelos instanciados dinâmicos (como a fauna), e `audio.js` só eleva o vento (agora bem suave e filtrado) nas rajadas.
+
 ## Experiência do mirante
-`main.js`: o marco do mirante chama `startSunset()` (deslize `hourGoal` até 18,7 h; ignorado se já é noite ou se há `?t=`); `toggleSit()` (tecla `E` ou toque em `#sit`) leva a câmera ao assento de um dos dois bancos do lago (`seats`, de `placeLandmarks`) e de volta; andar levanta. Coberto por `tools/sit-test.mjs`.
+`main.js`: a chegada coincide com o pôr do sol — `approachHour(d)` sobe de 16h18 a 900 m até 18h42 no mirante e `approachPull` acelera o relógio com suavidade (≤ 0,12 h/s, nunca para trás, desligado com `?t=`), então vale para quem anda e para quem voa; `toggleSit()` (tecla `E` ou toque em `#sit`) leva a câmera ao assento de um dos dois bancos do lago (`seats`, de `placeLandmarks`) e de volta; andar levanta. Coberto por `tools/sit-test.mjs`.
 
 ## Idiomas
 `src/i18n.js`: dicionários `en`/`pt`, `t(chave, vars)`, `applyLang()` para o HTML estático (`data-i18n*`). Idioma: `?lang=` > `walk.lang` (localStorage) > idioma do navegador. `tests/i18n.test.mjs` garante chaves e marcadores `{var}` idênticos nos dois idiomas. Para um novo idioma, adicione um objeto em `STR` com as mesmas chaves.
