@@ -46,3 +46,14 @@ test('placa, cruzeiro e pedras do Blender: dimensões plausíveis, cores válida
     assert.ok(ex > ext * 0.5 && ex < ext * 1.3 && my > ht * 0.25 && my < ht * 1.15, `${name} ${ex} ${my}`);
   }
 });
+
+test('pedras soltas do Blender (3 variantes): LODs decrescentes, escala ~1 m, cores válidas', () => {
+  for (const i of [0, 1, 2]) {
+    const lods = parseModel(readFileSync(new URL(`../assets/models/rock${i}.bin`, import.meta.url)));
+    assert.equal(lods.length, 2); assert.ok(lods[0].length > lods[1].length);
+    const m = toGameMesh(lods[0], { cls: 2 });
+    let ex = 0, my = -9, mn = 9;
+    for (let k = 0; k < m.length; k += VERT_FLOATS) { ex = Math.max(ex, Math.abs(m[k]), Math.abs(m[k + 2])); my = Math.max(my, m[k + 1]); mn = Math.min(mn, m[k + 1]); assert.ok(m[k + 6] >= 0 && m[k + 6] <= 1.01); }
+    assert.ok(ex > 0.6 && ex < 1.5 && my > 0.5 && my < 1.3 && mn > -0.5, `rock${i}: ${ex} ${my} ${mn}`);
+  }
+});

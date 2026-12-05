@@ -24,7 +24,16 @@ fn shadowPCF1(c: vec4f, bias: f32) -> f32 {
 }
 
 /** Visibilidade do sol (0 = sombra, 1 = luz) de objetos (árvores, rochas...) no ponto wp com normal n. */
-fn sunShadow(wp: vec3f, n: vec3f) -> f32 {
+fn cloudShadow(p: vec2f) -> f32 {
+  let cover = G.sunCol.w;
+  let q = p * 0.0011 + vec2f(G.cam.w * 0.0072, G.cam.w * 0.0029);       // as nuvens derivam com o vento (~6 m/s)
+  let m = smoothstep(0.60 - 0.22 * cover, 0.74 - 0.18 * cover, vnoise(q) * 0.65 + vnoise(q * 2.07 + vec2f(5.3, 1.7)) * 0.35);
+  return 1.0 - 0.62 * m * smoothstep(0.05, 0.35, cover);
+}
+
+fn sunShadow(wp: vec3f, n: vec3f) -> f32 { return sunShadowCore(wp, n) * cloudShadow(wp.xz); }
+
+fn sunShadowCore(wp: vec3f, n: vec3f) -> f32 {
   if (G.shadowInfo.z < 0.5) { return 1.0; }
   let ndl = clamp(dot(n, G.sun.xyz), 0.0, 1.0);
   let slope = sqrt(1.0 - ndl * ndl) / max(ndl, 0.15);

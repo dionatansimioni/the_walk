@@ -16,3 +16,4 @@ Fonte: https://www.swisstopo.admin.ch (termos de uso dos dados abertos: https://
 
 - **Banco de madeira** (`assets/models/bench.bin`): modelado por script no Blender (`tools/blender/make_bench.py`), com oclusão ambiente assada pelo Cycles. Obra própria do projeto; o `.blend`/`.glb` intermediário não é versionado.
 - **Placa de trilha, cruzeiro e pedras de base** (`assets/models/{sign,cross,cairn}.bin`): modelados por script no Blender (`tools/blender/make_signs.py`, utilitários em `tools/blender/common.py`), com AO assada no Cycles. Obra própria do projeto.
+- **Pedras soltas** (`assets/models/rock{0,1,2}.bin`): modeladas no Blender (`tools/blender/make_rocks.py`), AO assada no Cycles. Obra própria do projeto.

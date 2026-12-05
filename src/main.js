@@ -18,6 +18,9 @@ import benchBin from '../assets/models/bench.bin';
 import signBin from '../assets/models/sign.bin';
 import crossBin from '../assets/models/cross.bin';
 import cairnBin from '../assets/models/cairn.bin';
+import rock0Bin from '../assets/models/rock0.bin';
+import rock1Bin from '../assets/models/rock1.bin';
+import rock2Bin from '../assets/models/rock2.bin';
 import { parseModel, toGameMesh } from './imported.js';
 import { mossify, tuftMesh } from './forestfloor.js';
 import { CLUMPS, BLADE_UV } from './foliagetex.js';
@@ -368,7 +371,7 @@ async function boot() {
     placeFlowerFields(forest.flowers, terrain.data, terrain.trail, lm.exclusions, terrain.rgb);
     const tufts = placeTufts(terrain.data, terrain.trail, lm.exclusions, terrain.rgb);
     const rocks = placeRocks(terrain.data, lm.exclusions);
-    forest.tufts = tufts; window.__forest = forest;   // inspeção em ferramentas/depuração
+    forest.tufts = tufts; forest.rockList = rocks; window.__forest = forest;   // inspeção em ferramentas/depuração
     const kEnd = terrain.trail.len - 1;
     viewpoint = { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd] };
     milestones.push({ x: LAKE.x, z: LAKE.z, r: 140, msg: 'Riffelsee à vista — siga o caminho até o mirante', done: false },
@@ -399,7 +402,7 @@ async function boot() {
       { name: 'boulders0', lods: realBoulder, instances: forest.boulders[0].data(), dist: [140, 320, 320], radius: 2.5 },
       { name: 'boulders1', lods: [mossRockMesh(0, 2), mossRockMesh(1, 2)], instances: forest.boulders[1].data(), dist: [140, 320, 320], radius: 2.5 },
       { name: 'moss', lods: [mossPatchMesh(0, 1), mossPatchMesh(1, 1)], instances: forest.moss.data(), dist: [45, 110, 110], radius: 1 },
-      { name: 'rocks', lods: [M.rockMesh(0, 3), M.rockMesh(1, 4)], instances: rocks.data(), dist: [260, 9000, 9000], radius: 1.6 },
+      ...splitVariants(rocks, 3).map((inst, v) => ({ name: 'rocks' + v, lods: blenderModel([rock0Bin, rock1Bin, rock2Bin][v], 2, [0.5, 0.5, 0.53]), instances: inst, dist: [260, 9000, 9000], radius: 1.6 })),   // tools/blender/make_rocks.py
       { name: 'chalets', lods: [M.chaletMesh()], instances: lm.chalets.data(), dist: [9e9, 9e9, 9e9], radius: 9 },
       { name: 'signs', lods: blenderModel(signBin, 1, [0.66, 0.64, 0.62]), instances: lm.signs.data(), dist: [60, 9e9, 9e9], radius: 3 },
       { name: 'benches', lods: realBench, instances: lm.benches.data(), dist: [60, 9e9, 9e9], radius: 2 },

@@ -18,7 +18,16 @@ float pcf0(vec4 c,float bias){ vec2 uv=c.xy*0.5+0.5; float t=1.25/float(textureS
   for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) s+=texture(uSh0,vec3(uv+vec2(float(i),float(j))*t,c.z-bias)); return s/9.0; }
 float pcf1(vec4 c,float bias){ vec2 uv=c.xy*0.5+0.5; float t=1.25/float(textureSize(uSh1,0).x); float s=0.0;
   for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++) s+=texture(uSh1,vec3(uv+vec2(float(i),float(j))*t,c.z-bias)); return s/9.0; }
-float sunShadow(vec3 wp, vec3 n){
+float hashi(vec2 p);
+float vnoise(vec2 p);
+float cloudShadow(vec2 p){
+  float cover=G.sunCol.w; vec2 q=p*0.0011+vec2(G.cam.w*0.0072,G.cam.w*0.0029);
+  float m=smoothstep(0.60-0.22*cover,0.74-0.18*cover,vnoise(q)*0.65+vnoise(q*2.07+vec2(5.3,1.7))*0.35);
+  return 1.0-0.62*m*smoothstep(0.05,0.35,cover);
+}
+float sunShadowCore(vec3 wp, vec3 n);
+float sunShadow(vec3 wp, vec3 n){ return sunShadowCore(wp,n)*cloudShadow(wp.xz); }
+float sunShadowCore(vec3 wp, vec3 n){
   if(G.shadowInfo.z<0.5) return 1.0;
   float ndl=clamp(dot(n,G.sun.xyz),0.0,1.0), slope=sqrt(1.0-ndl*ndl)/max(ndl,0.15);
   vec4 c0=G.shadowVP0*vec4(wp+n*(2.0*G.shadowInfo.x/float(textureSize(uSh0,0).x))*2.0,1.0);
