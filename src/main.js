@@ -175,9 +175,9 @@ const touch = touchMode ? new TouchControls({
 }) : null;
 if (touch) $('keys').innerHTML = '<kbd>Joystick</kbd><span>toque e arraste na metade esquerda para caminhar</span><kbd>Arrastar</kbd><span>na metade direita, para olhar em volta</span><kbd>Correr</kbd><span>liga/desliga o passo rápido</span><kbd>Voo</kbd><span>câmera livre (▲/▼ altura; ao sair você pousa onde voou)</span><kbd>Mirante</kbd><span>vai direto ao lago</span><kbd>Clima</kbd><span>limpo / nuvens / névoa / neve</span><kbd>☰</kbd><span>menu</span>';
 if (touch) {   // hora do dia e pausa no menu (no desktop são as teclas [ ] P)
-  const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap';
+  const bar = document.createElement('div'); bar.className = 'actions'; bar.style.marginTop = '14px';
   for (const [t, fn] of [['− 1 h', () => { state.hour = (state.hour + 23) % 24; }], ['+ 1 h', () => { state.hour = (state.hour + 1) % 24; }], ['Pausa / retomar', () => { state.paused = !state.paused; toast(state.paused ? 'Hora fixa' : 'Tempo correndo'); }]]) {
-    const b = document.createElement('button'); b.textContent = t; b.style.padding = '8px 16px'; b.addEventListener('click', fn); bar.append(b);
+    const b = document.createElement('button'); b.textContent = t; b.className = 'sec'; b.style.cssText = 'flex:1 1 28%;padding:8px 12px'; b.addEventListener('click', fn); bar.append(b);
   }
   $('keys').after(bar);
 }
@@ -531,7 +531,7 @@ async function boot() {
       $('card').classList.add('hide');
     } else {
       $('barWrap').hidden = true; $('go').hidden = false; $('bench').hidden = false; $('bench3').hidden = false; $('keys').hidden = false;
-      setStatus('Clique para entrar na trilha.');
+      setStatus(touchMode ? 'Toque para entrar na trilha.' : 'Clique para entrar na trilha.');
     }
     window.__walk = { audio,
       ready: true, free, backend: renderer.backend, renderer, walker, state, weather, cam,
