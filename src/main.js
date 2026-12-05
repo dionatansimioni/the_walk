@@ -1,5 +1,5 @@
 // Ponto de entrada: carrega o mundo, liga entrada/HUD e roda o laço de simulação + render.
-import { generateTerrain, heightAt, normalYAt, waterDepthAt } from './terrain.js';
+import { generateTerrain, heightAt, normalYAt, waterDepthAt, LAKE } from './terrain.js';
 import heightsZ from '../assets/world/heights.z';
 import albedoJpg from '../assets/world/albedo.jpg';
 import detailJpg from '../assets/tex/detail.jpg';
@@ -71,7 +71,7 @@ const sky = createSky();
 const cam = { ex: 0, ey: 0, ez: 0, yaw: 0, pitch: 0, roll: 0, pitchBob: 0, fovKick: 0, time: 0, sky, weather };
 
 function setStatus(t, p) { $('status').textContent = t; if (p != null) $('bar').style.width = (p * 100).toFixed(0) + '%'; }
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); }
+function toast(msg, ms = 1800) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), ms); }
 function showError(e) {
   console.error(e);
   $('barWrap').hidden = true; $('go').hidden = true;
@@ -255,6 +255,10 @@ function frame(now) {
     cam.ex = walker.eyeX; cam.ey = walker.eyeY; cam.ez = walker.eyeZ;
     cam.yaw = walker.yaw; cam.pitch = walker.pitch; cam.roll = walker.roll; cam.pitchBob = walker.pitchBob; cam.fovKick = walker.fovKick;
   }
+  // Marcos da caminhada: mensagens únicas ao chegar a cada ponto (bancos, lago).
+  if (!free.on && terrain) for (const m of milestones) {
+    if (!m.done && Math.hypot(walker.x - m.x, walker.z - m.z) < m.r) { m.done = true; toast(m.msg, 6000); }
+  }
   cam.time = now / 1000;
   // Fauna.
   herd.update(dt); renderer.setByName.cows.update(herd.out);
@@ -297,6 +301,7 @@ function frame(now) {
 }
 
 // ---------- Boot ----------
+const milestones = [];
 async function boot() {
   try {
     setStatus('Esculpindo as montanhas…', 0.02);
@@ -313,6 +318,9 @@ async function boot() {
     const tufts = placeTufts(terrain.data, terrain.trail, lm.exclusions, terrain.rgb);
     const rocks = placeRocks(terrain.data, lm.exclusions);
     forest.tufts = tufts; window.__forest = forest;   // inspeção em ferramentas/depuração
+    const kEnd = terrain.trail.len - 1;
+    milestones.push({ x: LAKE.x, z: LAKE.z, r: 140, msg: 'Riffelsee à vista — siga o caminho até o mirante', done: false },
+      { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd], r: 22, msg: 'Riffelsee, 2757 m — sente-se e contemple o Matterhorn refletido', done: false });
     const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
     herd = new Herd(terrain.data, bellSpots, 5);
     birds = new Birds(terrain.data, 6);
