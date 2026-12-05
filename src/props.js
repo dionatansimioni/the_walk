@@ -130,7 +130,7 @@ const inExcl = (ex, x, z) => { for (const e of ex) { const dx = x - e[0], dz = z
  * @returns {{spruce, larch, arolla, shrubs}} listas de instâncias
  */
 export function placeForest(data, exclusions, rgb = null) {
-  const spruce = new InstList(70000), larch = new InstList(70000), arolla = new InstList(40000), shrubs = new InstList(120000), ferns = [0, 1, 2, 3].map(() => new InstList(24000));
+  const spruce = new InstList(260000), larch = new InstList(160000), arolla = new InstList(90000), shrubs = new InstList(120000), ferns = [0, 1, 2, 3].map(() => new InstList(24000));
   const flowers = [0, 1, 2, 3].map(() => new InstList(160000));
   const logs = new InstList(16000), stumps = new InstList(16000), boulders = [0, 1].map(() => new InstList(14000)), moss = new InstList(60000);
   const r = rng(2024), CELLM = 5.2, nC = Math.floor(WORLD / CELLM);
@@ -147,7 +147,7 @@ export function placeForest(data, exclusions, rgb = null) {
       else if (ny > 0.6 && q < 0.05) boulders[q < 0.04 ? 0 : 1].add(fx, fy - 0.25 * sc, fz, 0.5 + 1.1 * r() * r() + 0.3 * sc, ang, r(), 0, 0.7 + 0.5 * r());
       else if (q < 0.11) moss.add(fx, fy - 0.01, fz, 0.8 + 1.2 * r(), ang, r(), 0, 0.8 + 0.5 * r());
     }
-    if (f >= 0.02 && u <= Math.pow(f, 0.6) * 1.0) {
+    if (f >= 0.02 && u <= Math.pow(f, 0.5) * 1.25) {
       if (Math.abs(x) > HALF * 0.96 || Math.abs(z) > HALF * 0.96 || inExcl(exclusions, x, z) || trailDistAt(data, x, z) < 7) { r(); r(); continue; }
       const alt = smoothstep(1750, 2300, y), st = stand(x, z);
       const pAr = smoothstep(1950, 2250, y) * (0.25 + 0.6 * st), pLa = (0.08 + 0.45 * smoothstep(1800, 2150, y)) * (0.4 + 1.2 * stand(z, x));

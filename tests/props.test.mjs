@@ -13,7 +13,7 @@ const rocks = placeRocks(data, lm.exclusions);
 const each = (list, fn) => { const a = list.data(); for (let i = 0; i < list.n; i++) fn(a.subarray(i * INST_FLOATS, (i + 1) * INST_FLOATS)); };
 
 test('há árvores em número razoável e todas dentro do mundo, acima d\'água', () => {
-  assert.ok(trees.n > 8000 && trees.n < 180000, `árvores: ${trees.n}`);
+  assert.ok(trees.n > 8000 && trees.n < 420000, `árvores: ${trees.n}`);
   each(trees, (t) => {
     assert.ok(Math.abs(t[0]) < HALF && Math.abs(t[2]) < HALF);
     assert.equal(waterDepthAt(data, t[0], t[2]), 0, 'árvore na água');
