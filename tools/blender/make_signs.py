@@ -1,5 +1,5 @@
-"""Placa de trilha suíça, cruzeiro de madeira e pedras de base para The Walk.
-Uso: blender -b -P tools/blender/make_signs.py -- <dir-saida>   (gera sign.glb, cross.glb, cairn.glb)
+"""Placa de trilha suíça para The Walk.
+Uso: blender -b -P tools/blender/make_signs.py -- <dir-saida>   (gera sign.glb)
 Blender Z-up → glTF Y-up (y_blender = -z_gltf). Placas apontam para +x antes da rotação por instância."""
 import bpy, sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -33,23 +33,4 @@ for z, yaw, ln in [(2.35, 0.2, 1.05), (2.0, -0.35, 0.9), (1.65, 0.05, 0.8)]:
     objs.append(p)
 s = C.join(objs, 'sign'); C.bake_ao(s, 0.35, 128); C.export(os.path.join(out, 'sign.glb'))
 
-# ---------------- Cruzeiro ----------------
-C.reset(); random.seed(31)
-wood = lambda co: grey_wood(0.5 + 0.4 * math.sin(co.z * 7.0))
-objs = [C.plank('stem', (0, 0, 2.2), (0.22, 0.22, 4.4), wood, cuts=(3, 3, 22), bevel=0.02, warp=0.006),
-        C.plank('arm', (0, 0, 3.4), (1.6, 0.2, 0.2), wood, cuts=(14, 3, 3), bevel=0.02, warp=0.004)]
-c = C.join(objs, 'cross'); C.bake_ao(c, 0.4, 128); C.export(os.path.join(out, 'cross.glb'))
-
-# ---------------- Pedras de base ----------------
-C.reset()
-objs = []
-for i in range(9):
-    a = i / 9 * math.tau + rnd.uniform(-0.2, 0.2)
-    sz = rnd.uniform(0.55, 0.95)
-    g = rnd.uniform(0.0, 1.0)
-    col = (0.25 + 0.10 * g, 0.235 + 0.09 * g, 0.215 + 0.08 * g)
-    objs.append(C.rock(f'r{i}', (math.cos(a) * 1.3, math.sin(a) * 1.3, 0.28), (sz, sz * rnd.uniform(0.8, 1.1), sz * 0.55), col, 100 + i))
-for i in range(4):
-    objs.append(C.rock(f'in{i}', (rnd.uniform(-0.5, 0.5), rnd.uniform(-0.5, 0.5), 0.45 + 0.2 * i % 2), (0.7, 0.7, 0.5), (0.3, 0.28, 0.26), 200 + i))
-k = C.join(objs, 'cairn'); C.bake_ao(k, 0.3, 128); C.export(os.path.join(out, 'cairn.glb'))
 print('OK')

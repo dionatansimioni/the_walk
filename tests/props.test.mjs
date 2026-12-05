@@ -38,11 +38,10 @@ test('rochas: quantidade, fora da trilha', () => {
   each(rocks, (t) => { assert.ok(trailAt(data, t[0], t[2]) <= 0.02); assert.ok(t[3] > 0.3); });
 });
 
-test('marcos: chalés em terreno plano, placas, cruz de cume', () => {
+test('marcos: chalés em terreno plano, placas (inclusive a do mirante)', () => {
   assert.ok(lm.chalets.n >= 1, 'sem chalés');
   each(lm.chalets, (c) => assert.ok(normalYAt(data, c[0], c[2]) > 0.95));
-  assert.equal(lm.signs.n, 3);
-  assert.equal(lm.crosses.n, 1);
+  assert.equal(lm.signs.n, 4);
   assert.ok(lm.benches.n >= 1);
 });
 

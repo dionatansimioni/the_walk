@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { VERT_FLOATS, pineMesh, rockMesh, chaletMesh, signpostMesh, summitCrossMesh, benchMesh, fencePostMesh, cowMesh, marmotMesh, birdMesh, butterflyMesh } from '../src/mesh.js';
+import { VERT_FLOATS, pineMesh, rockMesh, chaletMesh, signpostMesh, benchMesh, fencePostMesh, cowMesh, marmotMesh, birdMesh, butterflyMesh } from '../src/mesh.js';
 import { spruceMesh, larchMesh, arollaMesh, shrubMesh, fernMesh, flowerMesh } from '../src/trees.js';
 
 const all = {
   pine0: pineMesh(0), pine1: pineMesh(1), pine2: pineMesh(2), rock0: rockMesh(0), rock1: rockMesh(1),
-  chalet: chaletMesh(), sign: signpostMesh(), cross: summitCrossMesh(), bench: benchMesh(), fence: fencePostMesh(),
+  chalet: chaletMesh(), sign: signpostMesh(), bench: benchMesh(), fence: fencePostMesh(),
   cow: cowMesh(1), cow2: cowMesh(2), spruce0: spruceMesh(0), spruce1: spruceMesh(1), spruce2: spruceMesh(2), larch0: larchMesh(0), arolla0: arollaMesh(0), arolla2: arollaMesh(2),
   shrub: shrubMesh(0), fern: fernMesh(0), flower: flowerMesh(0, 1), flower1: flowerMesh(1, 3), marmot: marmotMesh(), bird: birdMesh(), butterfly: butterflyMesh(),
 };

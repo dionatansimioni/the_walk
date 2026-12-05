@@ -38,7 +38,7 @@ Chrome/Chromium: `chrome://flags/#enable-unsafe-webgpu` e `#enable-vulkan` (ou `
 
 ## Fluxo de objetos modelados no Blender
 
-`tools/blender/*.py` (headless, Cycles/OptiX) → `data/blender/*.glb` (não versionado) → `node tools/import-glb.mjs <glb> <nome> <tris-LOD0,LOD1>` → `assets/models/<nome>.bin` (formato com cor de vértice, AO assada) → `parseModel`/`toGameMesh` em `src/main.js` (`blenderModel`). Hoje: banco, placa, cruzeiro, pedras de base e pedras soltas (3 variantes). Para um objeto novo: reutilize `tools/blender/common.py` (`plank`, `rock`, `join`, `bake_ao`, `export`).
+`tools/blender/*.py` (headless, Cycles/OptiX) → `data/blender/*.glb` (não versionado) → `node tools/import-glb.mjs <glb> <nome> <tris-LOD0,LOD1>` → `assets/models/<nome>.bin` (formato com cor de vértice, AO assada) → `parseModel`/`toGameMesh` em `src/main.js` (`blenderModel`). Hoje: banco, placa de trilha e pedras soltas (3 variantes). Para um objeto novo: reutilize `tools/blender/common.py` (`plank`, `rock`, `join`, `bake_ao`, `export`).
 
 ## Benchmark
 

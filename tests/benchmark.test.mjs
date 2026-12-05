@@ -9,7 +9,7 @@ const { data, trail } = await loadTerrain();
 const lm = placeLandmarks(data, trail);
 const a = lm.signs.data();
 const ctx = { trail, heightAt: (x, z) => heightAt(data, x, z), waterLevel: WATER_LEVEL, lake: LAKE, viewpoint: TRAIL_END,
-  signs: Array.from({ length: lm.signs.n }, (_, i) => ({ x: a[i * 8], z: a[i * 8 + 2] })), cross: { x: lm.crosses.data()[0], z: lm.crosses.data()[2] } };
+  signs: Array.from({ length: lm.signs.n }, (_, i) => ({ x: a[i * 8], z: a[i * 8 + 2] })), landmark: { x: a[(lm.signs.n - 1) * 8], z: a[(lm.signs.n - 1) * 8 + 2] } };
 const shots = buildShots(ctx), total = totalDuration(shots);
 
 test('passeio: 6 planos, duração total entre 60 e 120 s', () => {

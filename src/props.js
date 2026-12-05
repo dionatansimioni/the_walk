@@ -52,11 +52,11 @@ function findFlat(data, x0, z0, maxR, minNy = 0.985, avoidTrail = 12) {
 }
 
 /**
- * Marcos da trilha: chalés, placas, bancos, cruz de cume, marmotas e currais.
+ * Marcos da trilha: chalés, placas, bancos, placa do mirante, marmotas e currais.
  * Retorna listas de instâncias e `exclusions` (x,z,raio) onde árvores/rochas não crescem.
  */
 export function placeLandmarks(data, trail) {
-  const chalets = new InstList(8), signs = new InstList(16), benches = new InstList(8), crosses = new InstList(2);
+  const chalets = new InstList(8), signs = new InstList(16), benches = new InstList(8);
   const marmots = new InstList(16), fences = new InstList(200);
   const exclusions = [];
   const at = (x, z) => heightAt(data, x, z);
@@ -90,11 +90,11 @@ export function placeLandmarks(data, trail) {
     exclusions.push([sx, sz, 9]);
   }
 
-  // Cruz de cume e bancos no mirante final.
+  // Placa do mirante (aponta para o lago) e bancos no mirante final.
   const kEnd = trail.len - 1, [ex, ez] = trailTangent(trail, kEnd);
-  const cx = trail.x[kEnd] + ex * 14, cz = trail.z[kEnd] + ez * 14;
-  crosses.add(cx, at(cx, cz) - 0.1, cz, 1, 0, 0.5);
-  exclusions.push([cx, cz, 8]);
+  const cx = trail.x[kEnd] + ex * 8, cz = trail.z[kEnd] + ez * 8;
+  signs.add(cx, at(cx, cz), cz, 1, Math.atan2(-(LAKE.z - cz), LAKE.x - cx), 0.5);
+  exclusions.push([cx, cz, 6]);
   // Bancos ao longo da trilha (em 22%, 45%, 68% e 88% do caminho), à beira do caminho e de frente para o vale.
   for (const [frac, side] of [[0.22, 1], [0.45, -1], [0.68, 1], [0.88, -1]]) {
     const k = Math.min(kEnd - 80, Math.floor(trail.len * frac)), [tx, tz] = trailTangent(trail, k);
@@ -117,7 +117,7 @@ export function placeLandmarks(data, trail) {
     const x = trail.x[k] + Math.cos(a) * d, z = trail.z[k] + Math.sin(a) * d;
     if (normalYAt(data, x, z) > 0.9 && trailAt(data, x, z) === 0 && forestAt(data, x, z) < 0.2) marmots.add(x, at(x, z), z, 1, r() * 6.283, r(), r());
   }
-  return { chalets, signs, benches, crosses, marmots, fences, chaletSpots, exclusions };
+  return { chalets, signs, benches, marmots, fences, chaletSpots, exclusions };
 }
 
 const nearLake = (x, z, m) => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + m;

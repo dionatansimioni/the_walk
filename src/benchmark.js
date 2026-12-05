@@ -20,7 +20,7 @@ function trailAtFrac(trail, f) {
 }
 
 /**
- * Monta os planos. `ctx`: { trail, heightAt(x,z), waterLevel, lake:{x,z,r}, viewpoint:{x,z}, signs:[{x,z}], cross:{x,z} }.
+ * Monta os planos. `ctx`: { trail, heightAt(x,z), waterLevel, lake:{x,z,r}, viewpoint:{x,z}, signs:[{x,z}], landmark:{x,z} (placa do mirante) }.
  * Cada plano tem `name`, `dur` (s) e `pose(u)` com u em [0,1] → { x, y, z, yaw, pitch }.
  */
 export function buildShots(ctx) {
@@ -51,8 +51,8 @@ export function buildShots(ctx) {
     const p = trailAtFrac(trail, lerp(0.45, 0.82, ease(u))), h = lerp(60, 260, ease(u));
     return { x: p.x, y: gy(p.x, p.z, h), z: p.z, yaw: p.yaw + 0.25, pitch: lerp(-0.22, -0.12, u) };
   } });
-  // 5. Mirante: órbita em torno da cruz, do lado oposto ao lago, de modo que o lago apareça atrás dela.
-  const cr = ctx.cross || viewpoint, base = Math.atan2(cr.z - lake.z, cr.x - lake.x);
+  // 5. Mirante: órbita em torno da placa do mirante, do lado oposto ao lago, de modo que o lago apareça atrás dela.
+  const cr = ctx.landmark || viewpoint, base = Math.atan2(cr.z - lake.z, cr.x - lake.x);
   shots.push({ name: 'Mirante', dur: 16, pose: (u) => orbit(cr.x, cr.z, 11, base + 0.9, base - 0.3, 2.4, -0.03, ease(u), 1.5) });
   // 6. Riffelsee: dolly baixo rumo à margem, com o Matterhorn refletido.
   const toLake = yawTo(lake.x - viewpoint.x, lake.z - viewpoint.z);

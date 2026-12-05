@@ -18,8 +18,6 @@ import { showResults, fpsSeries, resultText } from './benchui.js';
 import { TouchControls, isTouchDevice } from './touch.js';
 import benchBin from '../assets/models/bench.bin';
 import signBin from '../assets/models/sign.bin';
-import crossBin from '../assets/models/cross.bin';
-import cairnBin from '../assets/models/cairn.bin';
 import rock0Bin from '../assets/models/rock0.bin';
 import rock1Bin from '../assets/models/rock1.bin';
 import rock2Bin from '../assets/models/rock2.bin';
@@ -470,9 +468,9 @@ async function boot() {
     forest.tufts = tufts; forest.rockList = rocks; window.__forest = forest;   // inspeção em ferramentas/depuração
     const kEnd = terrain.trail.len - 1;
     viewpoint = { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd] };
-    const sg = lm.signs.data(), cd = lm.crosses.data();
+    const sg = lm.signs.data(), last = (lm.signs.n - 1) * 8;
     benchCtx = { trail: terrain.trail, heightAt: (x, z) => heightAt(terrain.data, x, z), waterLevel: WATER_LEVEL, lake: LAKE, viewpoint,
-      signs: Array.from({ length: lm.signs.n }, (_, i) => ({ x: sg[i * 8], z: sg[i * 8 + 2] })), cross: { x: cd[0], z: cd[2] } };
+      signs: Array.from({ length: lm.signs.n }, (_, i) => ({ x: sg[i * 8], z: sg[i * 8 + 2] })), landmark: { x: sg[last], z: sg[last + 2] } };
     milestones.push({ x: LAKE.x, z: LAKE.z, r: 140, msg: 'Riffelsee à vista — siga o caminho até o mirante', done: false },
       { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd], r: 22, msg: 'Riffelsee, 2757 m — sente-se e contemple o Matterhorn refletido', done: false });
     const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
@@ -505,8 +503,6 @@ async function boot() {
       { name: 'chalets', lods: [M.chaletMesh()], instances: lm.chalets.data(), dist: [9e9, 9e9, 9e9], radius: 9 },
       { name: 'signs', lods: blenderModel(signBin, 1, [0.66, 0.64, 0.62]), instances: lm.signs.data(), dist: [60, 9e9, 9e9], radius: 3 },
       { name: 'benches', lods: realBench, instances: lm.benches.data(), dist: [60, 9e9, 9e9], radius: 2 },
-      { name: 'crosses', lods: blenderModel(crossBin, 1, [0.6, 0.57, 0.58]), instances: lm.crosses.data(), dist: [80, 9e9, 9e9], radius: 4 },
-      { name: 'cairns', lods: blenderModel(cairnBin, 2, [0.6, 0.58, 0.56]), instances: lm.crosses.data(), dist: [80, 9e9, 9e9], radius: 3 },
       { name: 'fences', lods: [M.fencePostMesh()], instances: lm.fences.data(), dist: [9e9, 9e9, 9e9], radius: 2 },
       { name: 'marmots', lods: [M.marmotMesh()], instances: lm.marmots.data(), dist: [9e9, 9e9, 9e9], radius: 0.6 },
     ];

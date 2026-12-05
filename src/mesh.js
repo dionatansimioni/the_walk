@@ -180,19 +180,6 @@ export function signpostMesh() {
   return b.float32();
 }
 
-/** Cruz de cume (madeira) com pedras de base. */
-export function summitCrossMesh() {
-  const b = new MeshBuilder();
-  const wood = [0.2, 0.15, 0.11];
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    blob(b, Math.cos(a) * 1.3, 0.3, Math.sin(a) * 1.3, 0.8, 0.5, 0.7, 11 + i, [0.32, 0.30, 0.28], 0, 0.2, a, 0.12, 20);
-  }
-  box(b, 0, 2.2, 0, 0.22, 4.4, 0.22, wood, 0, wood, 10);
-  box(b, 0, 3.4, 0, 1.6, 0.2, 0.2, wood, 0, wood, 10);
-  return b.float32();
-}
-
 /** Banco de madeira (mirante). */
 export function benchMesh() {
   const b = new MeshBuilder(); const w = [0.17, 0.12, 0.085];

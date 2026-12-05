@@ -30,8 +30,8 @@ test('banco do Blender: formato com cor de vértice, LODs decrescentes, cor assa
   assert.ok(mx > 0.85 && mx < 1.0 && my > 0.9 && my < 1.3 && mz < 0.5, `${mx} ${my} ${mz}`);
 });
 
-test('placa, cruzeiro e pedras do Blender: dimensões plausíveis, cores válidas, LODs decrescentes', () => {
-  const lim = { sign: [1.4, 2.7], cross: [0.9, 4.5], cairn: [2.2, 1.4] };       // [maior |x| ou |z| esperado, altura máxima esperada]
+test('placa do Blender: dimensões plausíveis, cores válidas, LODs decrescentes', () => {
+  const lim = { sign: [1.4, 2.7] };       // [maior |x| ou |z| esperado, altura máxima esperada]
   for (const [name, [ext, ht]] of Object.entries(lim)) {
     const lods = parseModel(readFileSync(new URL(`../assets/models/${name}.bin`, import.meta.url)));
     assert.equal(lods.length, 2, name);
