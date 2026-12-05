@@ -94,6 +94,15 @@ function conifer(lod, seed, P) {
       const tint = P.tint * (0.8 + 0.4 * rand()), dr = P.droop * (0.7 + 0.6 * rand());
       card(b, rand, 0, y, 0, az, len, elev, dr, len * P.half, P.layer, tint, S, 0.2 + 0.6 * f);
       card(b, rand, 0, y + 0.05, 0, az + (rand() - 0.5) * 0.2, len * 0.92, elev + 0.08, dr, len * P.half * 0.8, P.layer, tint * 0.95, S, 0.2 + 0.6 * f, true);
+      if (lod === 0) {          // ramilhetes laterais saindo do galho: quebram a placa única em tufos com silhueta emplumada
+        const ce = Math.cos(elev), dx = Math.cos(az) * ce, dz = Math.sin(az) * ce, dy = Math.sin(elev);
+        for (const t of [0.42, 0.68]) for (const side of [-1, 1]) {
+          if (rand() < 0.18) continue;
+          const sl = len * (0.5 - 0.18 * t) * (0.8 + 0.4 * rand());
+          card(b, rand, dx * len * t, y + dy * len * t - dr * len * t * t, dz * len * t, az + side * (0.75 + 0.4 * rand()), sl, elev - 0.1 + (rand() - 0.5) * 0.3,
+            dr * 1.2, sl * P.half * 0.75, P.layer, tint * (0.85 + 0.2 * rand()), 2, 0.3 + 0.6 * f);
+        }
+      }
     }
   }
   for (let j = 0; j < 4; j++) card(b, rand, 0, H * 0.86, 0, (j / 4) * 6.283, H * 0.11, 1.3, 0.05, 0.32, P.layer, P.tint * 0.8, 2, 0.9);   // ponta
