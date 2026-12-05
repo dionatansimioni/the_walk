@@ -32,6 +32,8 @@
   .gfx select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .gfx option { color: #111; }
   .credits { margin: 26px auto 0; max-width: 520px; color: var(--dim); font-size: 11.5px; line-height: 1.55; opacity: .75; }
+  #card .foot { position: fixed; left: 0; right: 0; bottom: max(8px, env(safe-area-inset-bottom)); margin: 0; padding: 6px 12px; text-align: center; font-size: 12.5px; color: var(--dim); background: linear-gradient(transparent, rgba(5,7,12,.55)); }
+  #card .panel { padding-bottom: 38px; } .foot a { color: var(--fg); text-underline-offset: 3px; text-decoration-color: rgba(255,255,255,.35); } .foot a:hover { color: var(--accent); }
   .mode { margin-top: 0; font-size: 12px; opacity: .8; }
   .err { color: #ffb4a8; white-space: pre-wrap; text-align: left; font: 12px/1.5 ui-monospace, monospace; background: rgba(0,0,0,.45); padding: 14px; border-radius: 10px; margin-top: 18px; max-height: 40vh; overflow: auto; }
   #hud { position: fixed; left: 20px; bottom: 18px; color: var(--fg); text-shadow: 0 1px 6px rgba(0,0,0,.55); font-variant-numeric: tabular-nums; letter-spacing: .06em; font-size: 13px; opacity: 0; transition: opacity .8s ease; pointer-events: none; }
@@ -118,6 +120,7 @@
     <p class="credits" data-i18n="credits"></p>
     <div class="err" id="err" hidden></div>
   </div>
+  <p class="foot"><span data-i18n="madeBy">Created by</span> <a href="https://github.com/dionatansimioni" target="_blank" rel="noopener">Dionatan Simioni</a> · <a href="https://github.com/dionatansimioni/the_walk" target="_blank" rel="noopener" data-i18n="source">Source code on GitHub</a></p>
 </div>
 <script>/*__SCRIPT__*/</script>
 </body>

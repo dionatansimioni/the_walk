@@ -33,6 +33,22 @@ The language (English/Português) follows the browser and can be changed on the 
 - The result shows average/min/max FPS, 1 % lows, frame time, GPU time (when the browser can measure it), FPS per scene and a graph; you can **copy** the text or **download** the JSON. The best result is kept in the browser.
 - Test version: `BENCH_VERSION` in `src/benchmark.js` (it changes whenever the tour or the formula changes; only compare the same version).
 
+## Why it is heavy (and why that makes it a handy benchmark)
+
+The Walk is not a toy scene: it is a real 9.2 km × 9.2 km piece of the Alps drawn in full detail, with no engine or pre-baked tricks hiding the cost. A typical view in the forest involves:
+
+- **Real terrain** — a 3072² height map (≈ 9.4 million texels at 3 m) rendered with a heavy fragment shader: aerial photo, six photographic detail layers blended triplanar, slope/rock/snow/trail masks, and baked + screen-space occlusion.
+- **Massive instancing** — about 300,000 trees (spruce, larch, arolla pine, each in six shape variants and three levels of detail), plus ferns, shrubs, flowers, rocks, moss and logs; up to 220,000 photographic grass tufts around the camera. On WebGPU the culling and LOD selection run on the GPU (compute + indirect draws); on WebGL2 they run on the CPU, so the same tour also stresses JavaScript.
+- **Overdraw-heavy foliage** — alpha-tested foliage cards with alpha-to-coverage under 4x MSAA, back-lit translucency and sun shadows.
+- **Two cascaded shadow maps** (4096² and 3072² on WebGPU) re-rendered as the sun moves, plus moving cloud shadows and ray-marched light shafts.
+- **A lake that ray-marches the terrain** for its reflection, so the Matterhorn really is mirrored in it.
+- **Post-processing** — screen-space ambient occlusion, bloom, tone mapping, film grain.
+- **Large memory footprint** — everything (terrain, textures, audio, meshes) ships in one ≈ 25 MB file and is decoded in memory.
+
+That mix makes it a useful **cross-device, zero-install stress test**: open one link and the same deterministic tour runs on a phone, a laptop iGPU or a desktop GPU, on WebGPU or WebGL2, and you get a comparable number plus a per-scene breakdown and frame-time graph. It exercises fill-rate, vertex/instance throughput, memory bandwidth and (on WebGL2) single-thread CPU speed at once, so it is good at exposing thermal throttling, weak drivers and the real-world gap between WebGPU and WebGL2 on your browser.
+
+**What it is not.** It is not a standardised or calibrated benchmark and its scores are not comparable with 3DMark, Unigine or other suites. Scores only compare across the **same benchmark version, browser, refresh rate and resolution**; browsers cap the frame rate at the display refresh rate, so on a 60 Hz screen the score tops out around 6000. Run-to-run variation is around 5 %, so use **Benchmark ×3** (median) and ignore differences smaller than that.
+
 ## Development
 
 ```bash

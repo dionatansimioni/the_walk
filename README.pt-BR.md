@@ -34,6 +34,22 @@ Abra direto com `?bench=1` (e `?gfx=gpu|gl`). A resolução interna é escolhida
 - O resultado mostra FPS médio/mín./máx., 1% piores, tempo de quadro, GPU (quando o navegador mede), FPS por cena e um gráfico; dá para **copiar** o texto ou **baixar o JSON**. O melhor resultado fica salvo no navegador.
 - Versão do teste: `BENCH_VERSION` em `src/benchmark.js` (muda se o passeio ou a fórmula mudarem; só compare a mesma versão).
 
+## Por que é pesado (e por que isso o torna um bom benchmark)
+
+The Walk não é uma cena de brinquedo: é um pedaço real de 9,2 km × 9,2 km dos Alpes desenhado em detalhe, sem engine nem truques pré-calculados escondendo o custo. Uma vista típica na floresta envolve:
+
+- **Relevo real** — mapa de alturas de 3072² (≈ 9,4 milhões de texels a 3 m) com um shader de fragmento pesado: foto aérea, seis camadas fotográficas de detalhe em triplanar, máscaras de inclinação/rocha/neve/trilha e oclusão assada + em tela.
+- **Instanciamento massivo** — cerca de 300 mil árvores (abeto, lariço e pinheiro-cembro, cada um em seis variantes de forma e três níveis de detalhe), além de samambaias, arbustos, flores, rochas, musgo e troncos; até 220 mil tufos fotográficos de grama ao redor da câmera. No WebGPU o culling e a escolha de LOD rodam na GPU (compute + desenho indireto); no WebGL2 rodam na CPU, então o mesmo passeio também estressa o JavaScript.
+- **Folhagem com muito overdraw** — cartões com recorte alfa e alpha-to-coverage sob MSAA 4x, translucência à contraluz e sombras do sol.
+- **Duas cascatas de sombra** (4096² e 3072² no WebGPU) refeitas conforme o sol se move, mais sombras de nuvens e feixes de luz por ray marching.
+- **Um lago que faz ray marching no relevo** para o reflexo: o Matterhorn está realmente espelhado nele.
+- **Pós-processamento** — oclusão ambiente em tela, bloom, tone mapping e grão de filme.
+- **Grande uso de memória** — tudo (relevo, texturas, áudio, malhas) vem em um único arquivo de ≈ 25 MB decodificado na memória.
+
+Essa combinação o torna um **teste de estresse entre dispositivos, sem instalação**: abra um link e o mesmo passeio determinístico roda em um celular, na GPU integrada de um notebook ou em uma placa de desktop, em WebGPU ou WebGL2, e você recebe um número comparável, o detalhamento por cena e o gráfico de tempo de quadro. Ele exercita taxa de preenchimento, vazão de vértices/instâncias, banda de memória e (no WebGL2) a velocidade de um núcleo da CPU ao mesmo tempo, então é bom para expor throttling térmico, drivers fracos e a diferença real entre WebGPU e WebGL2 no seu navegador.
+
+**O que ele não é.** Não é um benchmark padronizado nem calibrado, e suas pontuações não são comparáveis com 3DMark, Unigine ou outras suítes. As pontuações só comparam com a **mesma versão do benchmark, navegador, taxa de atualização e resolução**; os navegadores limitam a taxa de quadros à da tela, então numa tela de 60 Hz a nota fica em torno de 6000 no máximo. A variação entre execuções é de cerca de 5 %: use o **Benchmark ×3** (mediana) e ignore diferenças menores que isso.
+
 ## Desenvolvimento
 
 ```bash
