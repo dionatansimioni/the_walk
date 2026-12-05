@@ -22,7 +22,7 @@ Qualquer mudança visual deve ser feita **nos dois** (shaders WGSL e strings GLS
 posição(3), normal(3), cor(3), `sway`(1), uv(2). `sway = 10·classe + balanço`; classes: 0 nenhuma, 1 madeira, 2 pedra, 3 casca, 4 folhagem (uv = 2·camada + u, v). Os shaders amostram o atlas de detalhe conforme a classe (triplanar) e o atlas de folhagem para a classe 4.
 
 ### Iluminação
-Sol + ambiente de céu/solo (reflexo quente do solo na sombra), sombras em cascata (`shadow.js`), névoa analítica com **feixes de luz** marchados na cascata próxima (`shafts`), ACES + bloom + vinheta em `post.wgsl`. Não há SSAO (limitação conhecida).
+Sol + ambiente de céu/solo (reflexo quente do solo na sombra), sombras em cascata (`shadow.js`), névoa analítica com **feixes de luz** marchados na cascata próxima (`shafts`), ACES + bloom + vinheta + curva em S + grão em `post.wgsl`. **Oclusão ambiente em tela** (`ssao` no pós): usa só a profundidade resolvida (WebGPU: textura de profundidade MSAA; WebGL2: blit para textura), 6 pares de amostras opostas medem a concavidade local `2z − z₁ − z₂`; o raio em pixels vem de `G.lake.w` (px por unidade a 1 m) e o near de `G.shadowInfo.w`. Sem TAA (o MSAA 4x cobre o serrilhado).
 
 ## Ativar WebGPU no Linux
 Chrome/Chromium: `chrome://flags/#enable-unsafe-webgpu` e `#enable-vulkan` (ou `--enable-unsafe-webgpu --enable-features=Vulkan`), reinicie. Sem WebGPU, o jogo usa WebGL2 automaticamente.

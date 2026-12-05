@@ -3,7 +3,7 @@
 // em faixas de linhas por quadro, com buffer duplo: o desenho usa sempre uma lista completa.
 import { heightAt, trailAt, forestAt, WATER_LEVEL, LAKE, WORLD } from './terrain.js';
 
-export const GRASS_SPACING = 0.30;
+export const GRASS_SPACING = 0.20;
 export const GRASS_RADIUS = 36;
 export const TUFT_FLOATS = 8;                 // pos.xyz, altura | cor rgb, semente
 

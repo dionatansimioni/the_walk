@@ -227,7 +227,7 @@ export class GLRenderer {
     gl.bindVertexArray(null);
 
     // Grama: lista de tufos gerada na CPU.
-    this.grass = new GrassGen(this.terrainData, 40000, this.opts.rgb);
+    this.grass = new GrassGen(this.terrainData, 120000, this.opts.rgb);
     this.grassVao = gl.createVertexArray(); gl.bindVertexArray(this.grassVao);
     this.grassBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.grassBuf);
     gl.bufferData(gl.ARRAY_BUFFER, this.grass.max * TUFT_FLOATS * 4, gl.DYNAMIC_DRAW);
