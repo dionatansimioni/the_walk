@@ -38,7 +38,7 @@ function program(gl, label, vs, fs) {
   const bi = gl.getUniformBlockIndex(p, 'Globals');
   if (bi !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, bi, 0);
   gl.useProgram(p);
-  for (const [n, u] of [['uTerr', 0], ['uAux', 1], ['uLow', 2], ['uHdr', 3], ['uAlb', 4], ['uDet', 5], ['uSh0', 6], ['uSh1', 7], ['uFol', 8], ['uDetN', 9]]) { const loc = gl.getUniformLocation(p, n); if (loc) gl.uniform1i(loc, u); }
+  for (const [n, u] of [['uTerr', 0], ['uAux', 1], ['uLow', 2], ['uHdr', 3], ['uAlb', 4], ['uDet', 5], ['uSh0', 6], ['uSh1', 7], ['uFol', 8], ['uDetN', 9], ['uDepth', 10]]) { const loc = gl.getUniformLocation(p, n); if (loc) gl.uniform1i(loc, u); }
   return p;
 }
 
@@ -252,15 +252,23 @@ export class GLRenderer {
     const w = Math.max(2, Math.floor(cw * scale)), h = Math.max(2, Math.floor(ch * scale));
     if (w === this.rw && h === this.rh && this.hdrTex) return;
     this.rw = w; this.rh = h;
-    for (const o of [this.hdrTex]) if (o) gl.deleteTexture(o);
+    for (const o of [this.hdrTex, this.depthTex]) if (o) gl.deleteTexture(o);
     for (const o of [this.msaaRb, this.depthRb]) if (o) gl.deleteRenderbuffer(o);
-    for (const o of [this.fboMsaa, this.fboHdr]) if (o) gl.deleteFramebuffer(o);
+    for (const o of [this.fboMsaa, this.fboHdr, this.fboDepth]) if (o) gl.deleteFramebuffer(o);
     const fmt = this.hasFloatRT ? gl.RGBA16F : gl.RGBA8;
     gl.activeTexture(gl.TEXTURE3);
     this.hdrTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.hdrTex);
     gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE10);
+    this.depthTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.depthTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.fboDepth = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboDepth);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depthTex, 0);
+    gl.activeTexture(gl.TEXTURE3);
     this.depthRb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, this.depthRb);
     const samples = this.msaa > 1 ? this.msaa : 0;
     if (samples) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT32F, w, h);
@@ -307,9 +315,9 @@ export class GLRenderer {
     g[64] = WORLD; g[65] = N; g[66] = CELL; g[67] = WATER_LEVEL;
     g[68] = sky.exposure; g[69] = sky.alpenglow; g[70] = LOW; g[71] = 1;
     g.set(this.planes, 72);
-    g[96] = LAKE.x; g[97] = LAKE.z; g[98] = LAKE.r; g[99] = 0;
+    g[96] = LAKE.x; g[97] = LAKE.z; g[98] = LAKE.r; g[99] = this.proj[5] * this.rh * 0.5;
     const sunUp = sky.sunDir[1] > 0.03 && !this.off.has('shadows');
-    g[132] = CASCADES[0].half; g[133] = CASCADES[1].half; g[134] = sunUp ? 1 : 0; g[135] = 0;
+    g[132] = CASCADES[0].half; g[133] = CASCADES[1].half; g[134] = sunUp ? 1 : 0; g[135] = NEAR;
     this.cas = null;
     if (sunUp) {
       const fx = this.basis[6], fz = this.basis[8];
@@ -389,6 +397,11 @@ export class GLRenderer {
     if (this.fboMsaa) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fboMsaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fboHdr);
       gl.blitFramebuffer(0, 0, this.rw, this.rh, 0, 0, this.rw, this.rh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fboDepth);   // profundidade resolvida (amostra 0) para a oclusão ambiente em tela
+      gl.blitFramebuffer(0, 0, this.rw, this.rh, 0, 0, this.rw, this.rh, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    } else {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fboHdr); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fboDepth);
+      gl.blitFramebuffer(0, 0, this.rw, this.rh, 0, 0, this.rw, this.rh, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);

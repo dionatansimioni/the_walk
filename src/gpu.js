@@ -381,11 +381,12 @@ export class Renderer {
     });
 
     // ---- Pós-processamento ----
-    const postMod = await this.module('post', STRUCTS + POST);
+    const postMod = await this.module('post', STRUCTS + POST.replace('DEPTH_TYPE', this.msaa > 1 ? 'texture_depth_multisampled_2d' : 'texture_depth_2d'));
     this.bglPost = d.createBindGroupLayout({ entries: [
       { binding: 0, visibility: F, buffer: { type: 'uniform' } },
       { binding: 1, visibility: F, texture: { sampleType: 'float' } },
       { binding: 2, visibility: F, sampler: { type: 'filtering' } },
+      { binding: 3, visibility: F, texture: { sampleType: 'depth', multisampled: this.msaa > 1 } },
     ] });
     this.postPipe = d.createRenderPipeline({
       label: 'post', layout: d.createPipelineLayout({ bindGroupLayouts: [this.bglPost] }),
@@ -398,7 +399,7 @@ export class Renderer {
     // ---- Descritores de passes reutilizáveis ----
     this.mainPass = {
       colorAttachments: [{ view: null, resolveTarget: null, clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'discard' }],
-      depthStencilAttachment: { view: null, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'discard' },
+      depthStencilAttachment: { view: null, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store' },   // a profundidade é lida no pós (oclusão ambiente em tela)
     };
     this.postPass = { colorAttachments: [{ view: null, clearValue: [0, 0, 0, 1], loadOp: 'clear', storeOp: 'store' }] };
     this.computePassDesc = {};
@@ -431,7 +432,7 @@ export class Renderer {
     const U = GPUTextureUsage;
     this.msaaTex = d.createTexture({ label: 'hdr-msaa', size: [w, h], sampleCount: this.msaa, format: COLOR_FMT, usage: U.RENDER_ATTACHMENT });
     this.resolveTex = d.createTexture({ label: 'hdr', size: [w, h], format: COLOR_FMT, usage: U.RENDER_ATTACHMENT | U.TEXTURE_BINDING });
-    this.depthTex = d.createTexture({ label: 'depth', size: [w, h], sampleCount: this.msaa, format: DEPTH_FMT, usage: U.RENDER_ATTACHMENT });
+    this.depthTex = d.createTexture({ label: 'depth', size: [w, h], sampleCount: this.msaa, format: DEPTH_FMT, usage: U.RENDER_ATTACHMENT | U.TEXTURE_BINDING });
     this.mainPass.colorAttachments[0].view = this.msaaTex.createView();
     this.mainPass.colorAttachments[0].resolveTarget = this.resolveTex.createView();
     this.mainPass.depthStencilAttachment.view = this.depthTex.createView();
@@ -439,6 +440,7 @@ export class Renderer {
       { binding: 0, resource: { buffer: this.globalsBuf } },
       { binding: 1, resource: this.resolveTex.createView() },
       { binding: 2, resource: this.sampler },
+      { binding: 3, resource: this.depthTex.createView({ aspect: 'depth-only' }) },
     ] });
   }
 
@@ -485,10 +487,10 @@ export class Renderer {
     g[64] = WORLD; g[65] = N; g[66] = CELL; g[67] = WATER_LEVEL;
     g[68] = sky.exposure; g[69] = sky.alpenglow; g[70] = 1; g[71] = 1;
     g.set(this.planes, 72);
-    g[96] = LAKE.x; g[97] = LAKE.z; g[98] = LAKE.r; g[99] = 0;
+    g[96] = LAKE.x; g[97] = LAKE.z; g[98] = LAKE.r; g[99] = this.proj[5] * this.rh * 0.5;   // px por unidade a 1 m (raio do AO em tela)
     // Sombras do sol: cascatas centradas à frente da câmera (só com o sol acima do horizonte).
     const sunUp = sky.sunDir[1] > 0.03 && !this.off.has('shadows');
-    g[132] = CASCADES[0].half; g[133] = CASCADES[1].half; g[134] = sunUp ? 1 : 0; g[135] = 0;
+    g[132] = CASCADES[0].half; g[133] = CASCADES[1].half; g[134] = sunUp ? 1 : 0; g[135] = NEAR;
     this.cas = null;
     if (sunUp) {
       const fx = this.basis[6], fz = this.basis[8];

@@ -454,12 +454,29 @@ layout(std140) uniform Globals {
   vec4 planes[6]; vec4 lake;
   mat4 shadowVP0; mat4 shadowVP1; vec4 shadowInfo;
 } G;
-uniform sampler2D uHdr;
+uniform sampler2D uHdr; uniform sampler2D uDepth;
 in vec2 vNdc; out vec4 oCol;
+float linZ(ivec2 p){ ivec2 s=ivec2(G.screen.xy); float d=texelFetch(uDepth,clamp(p,ivec2(0),s-ivec2(1)),0).r; return d>0.0?G.shadowInfo.w/d:1e9; }
+// Oclusão ambiente em tela só com profundidade: pares opostos medem a concavidade local (2z - z1 - z2).
+float ssao(vec2 pix){
+  float zc=linZ(ivec2(pix)); if(zc>400.0) return 1.0;
+  float R=clamp(0.7*G.lake.w/zc,3.0,48.0);
+  float rot=fract(52.9829189*fract(dot(pix,vec2(0.06711056,0.00583715))))*6.2831853;
+  float occ=0.0;
+  for(int k=0;k<6;k++){
+    float a=rot+float(k)*1.0471976; float r=R*(0.35+0.65*fract(float(k)*0.618+rot));
+    vec2 o=vec2(cos(a),sin(a))*r;
+    float z1=linZ(ivec2(pix+o)), z2=linZ(ivec2(pix-o));
+    float w=0.7+0.2*zc*0.01; float c=2.0*zc-z1-z2;
+    occ+=clamp(c/(0.35*w),0.0,1.0)*(1.0-smoothstep(0.7,2.2,max(zc-z1,zc-z2)));
+  }
+  return 1.0-0.55*occ/6.0;
+}
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),vec3(0.0),vec3(1.0)); }
 void main(){
   vec2 uv=vNdc*0.5+0.5;
   vec3 c=textureLod(uHdr,uv,0.0).rgb, bl=vec3(0.0); vec2 px=G.screen.zw;
+  c*=ssao(uv*G.screen.xy);
   for(int k=0;k<8;k++){ float a=float(k)*0.785398; vec2 o=vec2(cos(a),sin(a));
     bl+=max(textureLod(uHdr,uv+o*px*7.0,0.0).rgb-vec3(1.4),vec3(0.0));
     bl+=max(textureLod(uHdr,uv+o*px*19.0,0.0).rgb-vec3(1.4),vec3(0.0))*0.7; }
