@@ -359,6 +359,8 @@ void main(){
   vec3 sky=mix(G.ground.rgb,G.ambient.rgb,clamp(n.y*0.5+0.5,0.0,1.0))*(0.30+0.70*a.w);
   float back=pow(max(dot(-V,sunD),0.0),4.0)*a.z*sh;
   vec3 col=base*(direct+sky*2.5)+base*G.sunCol.rgb*back*0.35;
+  float tr=(isFol?1.0:0.0)*pow(max(dot(-V,sunD),0.0),2.0)*a.z*sh;
+  col+=base*vec3(1.1,1.4,0.4)*G.sunCol.rgb*tr*1.3;
   oCol=vec4(applyFogV(col,vWp),alpha);
 }`;
 

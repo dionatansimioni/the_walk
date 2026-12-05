@@ -108,6 +108,9 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let sky = mix(G.ground.rgb, G.ambient.rgb, clamp(n.y * 0.5 + 0.5, 0.0, 1.0)) * (0.30 + 0.70 * a.w);
   let back = pow(max(dot(-V, sunD), 0.0), 4.0) * a.z * sh;
   var col = base * (direct + sky * 2.5) + base * G.sunCol.rgb * back * 0.35;
+  // Translucência da folhagem: a luz atravessa a folha e ela brilha em verde-dourado contra o sol (contraluz).
+  let tr = select(0.0, 1.0, isFol) * pow(max(dot(-V, sunD), 0.0), 2.0) * a.z * sh;
+  col += base * vec3f(1.1, 1.4, 0.4) * G.sunCol.rgb * tr * 1.3;
   col = applyFogV(col, i.wp);
   return vec4f(col, alpha);
 }
