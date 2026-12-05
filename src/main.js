@@ -26,7 +26,7 @@ import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
 import { GLRenderer } from './gl.js';
-import { placeLandmarks, placeForest, placeRocks, placeTufts, splitVariants } from './props.js';
+import { placeLandmarks, placeForest, placeRocks, placeTufts, placeFlowerFields, splitVariants } from './props.js';
 import { spruceMesh, larchMesh, arollaMesh, shrubMesh, fernMesh, flowerMesh, TREE_VARIANTS } from './trees.js';
 import * as M from './mesh.js';
 import { Herd, Birds, Butterflies } from './life.js';
@@ -309,6 +309,7 @@ async function boot() {
     await new Promise((r) => setTimeout(r, 0));
     const lm = placeLandmarks(terrain.data, terrain.trail);
     const forest = placeForest(terrain.data, lm.exclusions, terrain.rgb);
+    placeFlowerFields(forest.flowers, terrain.data, terrain.trail, lm.exclusions, terrain.rgb);
     const tufts = placeTufts(terrain.data, terrain.trail, lm.exclusions, terrain.rgb);
     const rocks = placeRocks(terrain.data, lm.exclusions);
     forest.tufts = tufts; window.__forest = forest;   // inspeção em ferramentas/depuração

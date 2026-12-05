@@ -123,7 +123,7 @@ const inExcl = (ex, x, z) => { for (const e of ex) { const dx = x - e[0], dz = z
  */
 export function placeForest(data, exclusions, rgb = null) {
   const spruce = new InstList(70000), larch = new InstList(70000), arolla = new InstList(40000), shrubs = new InstList(120000), ferns = [0, 1, 2, 3].map(() => new InstList(24000));
-  const flowers = [0, 1, 2, 3].map(() => new InstList(45000));
+  const flowers = [0, 1, 2, 3].map(() => new InstList(160000));
   const logs = new InstList(16000), stumps = new InstList(16000), boulders = [0, 1].map(() => new InstList(14000)), moss = new InstList(60000);
   const r = rng(2024), CELLM = 5.2, nC = Math.floor(WORLD / CELLM);
   const stand = (x, z) => { let h = Math.imul(Math.floor(x / 70), 73856093) ^ Math.imul(Math.floor(z / 70), 19349663); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -165,6 +165,40 @@ export function placeForest(data, exclusions, rgb = null) {
     }
   }
   return { spruce, larch, arolla, shrubs, ferns, flowers, logs, stumps, boulders, moss };
+}
+
+/** Ruído de valor suave (0..1), para manchas orgânicas (sem a grade quadrada visível de `stand`). */
+export function smoothNoise(x, z, seed = 0) {
+  const h = (i, j) => { let n = Math.imul(i + seed * 131, 73856093) ^ Math.imul(j - seed * 71, 19349663); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j, u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+  return (h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v;
+}
+
+/**
+ * Campos de flores em massa perto da trilha: manchas orgânicas (ruído suave em duas escalas) de uma espécie dominante, com
+ * densidade alta no miolo e rala nas bordas, como no prado real. Acrescenta às 4 listas de flores existentes.
+ */
+export function placeFlowerFields(flowers, data, trail, exclusions, rgb = null, { cell = 0.7, reach = 50 } = {}) {
+  const r = rng(555), seen = new Set(), step = 3;
+  for (let k = 0; k < trail.len; k += step) {
+    const cx = Math.round(trail.x[k] / cell), cz = Math.round(trail.z[k] / cell), R = Math.ceil(reach / cell);
+    for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+      const gi = cx + i, gj = cz + j, key = gi * 100003 + gj;
+      if (seen.has(key)) continue;
+      const gx = (gi + 0.5) * cell, gz = (gj + 0.5) * cell;
+      if (Math.hypot(gx - trail.x[k], gz - trail.z[k]) > reach) continue;
+      seen.add(key);
+      const x = (gi + r()) * cell, z = (gj + r()) * cell, u = r(), ang = r() * 6.283, sc = 0.6 + 0.7 * r(), tn = r(), pk = r();
+      const patch = smoothNoise(x / 22, z / 22, 1) * 0.7 + smoothNoise(x / 7, z / 7, 2) * 0.3;
+      const dens = Math.pow(smoothstep(0.52, 0.8, patch), 1.4) * 0.9;
+      if (u > dens || Math.abs(x) > HALF * 0.96 || Math.abs(z) > HALF * 0.96) continue;
+      const y = heightAt(data, x, z);
+      if (y < 1700 || y > 2700 || normalYAt(data, x, z) < 0.74 || trailAt(data, x, z) > 0.05 || forestAt(data, x, z) > 0.06 || nearLake(x, z, 3) || waterDepthAt(data, x, z) !== 0 || inExcl(exclusions, x, z)) continue;
+      if (rgb) { const S = rgb.width, q = (Math.min(S - 1, Math.floor((z / WORLD + 0.5) * S)) * S + Math.min(S - 1, Math.floor((x / WORLD + 0.5) * S))) * 4; if (rgb.data[q + 1] - Math.max(rgb.data[q], rgb.data[q + 2]) < 3) continue; }
+      const kind = Math.min(3, Math.floor(smoothNoise(x / 60 + 40, z / 60 - 17, 3) * 4)), which = pk < 0.8 ? kind : (kind + 1 + Math.floor(r() * 3)) % 4;
+      flowers[which].add(x, y, z, sc, ang, tn, 0.4, 0.8 + 0.5 * r());
+    }
+  }
 }
 
 /**
