@@ -5,6 +5,8 @@
 Simulação de caminhada contemplativa por uma trilha real nos Alpes suíços (Zermatt, rumo ao Riffelsee, com o Matterhorn ao fundo).
 Um único `index.html` autocontido (≈ 23 MB, gzip ≈ 17 MB), **WebGPU** com **fallback WebGL2** de aparência equivalente, sem engines nem dependências em tempo de execução.
 
+**▶ Jogue / rode o benchmark no navegador: <https://dionatansimioni.github.io/the_walk/>** (sem instalar; WebGPU recomendado, com fallback WebGL2).
+
 ## Como jogar
 
 Abra `dist/index.html` em um navegador moderno (gere com `npm run build`) e clique em **Começar a caminhada**.

@@ -5,6 +5,8 @@
 A contemplative walking simulation along a real trail in the Swiss Alps (Zermatt, towards the Riffelsee, with the Matterhorn in the background).
 A single self-contained `index.html` (≈ 25 MB, gzip ≈ 17 MB), **WebGPU** with an equivalent-looking **WebGL2 fallback**, no engines and no runtime dependencies. Terrain and aerial imagery are real swisstopo open data.
 
+**▶ Play / run the benchmark in your browser: <https://dionatansimioni.github.io/the_walk/>** (no install; WebGPU recommended, WebGL2 fallback).
+
 ## How to play
 
 Open `dist/index.html` in a modern browser (build it with `npm run build`) and click **Start walking**.
