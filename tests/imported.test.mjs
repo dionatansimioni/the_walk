@@ -29,3 +29,20 @@ test('banco do Blender: formato com cor de vértice, LODs decrescentes, cor assa
   for (let k = 0; k < m.length; k += VERT_FLOATS) { mx = Math.max(mx, Math.abs(m[k])); my = Math.max(my, m[k + 1]); mz = Math.max(mz, Math.abs(m[k + 2])); assert.ok(m[k + 6] >= 0 && m[k + 6] <= 1.01); assert.equal(Math.floor(m[k + 9] / 10 + 0.05), 1); }
   assert.ok(mx > 0.85 && mx < 1.0 && my > 0.9 && my < 1.3 && mz < 0.5, `${mx} ${my} ${mz}`);
 });
+
+test('placa, cruzeiro e pedras do Blender: dimensões plausíveis, cores válidas, LODs decrescentes', () => {
+  const lim = { sign: [1.4, 2.7], cross: [0.9, 4.5], cairn: [2.2, 1.4] };       // [maior |x| ou |z| esperado, altura máxima esperada]
+  for (const [name, [ext, ht]] of Object.entries(lim)) {
+    const lods = parseModel(readFileSync(new URL(`../assets/models/${name}.bin`, import.meta.url)));
+    assert.equal(lods.length, 2, name);
+    assert.ok(lods[0].length > lods[1].length, name);
+    const m = toGameMesh(lods[0], { cls: 1 });
+    let ex = 0, my = 0;
+    for (let k = 0; k < m.length; k += VERT_FLOATS) {
+      ex = Math.max(ex, Math.abs(m[k]), Math.abs(m[k + 2])); my = Math.max(my, m[k + 1]);
+      assert.ok(m[k + 6] >= 0 && m[k + 6] <= 1.01, `${name} cor`);
+      for (let j = 0; j < VERT_FLOATS; j++) assert.ok(Number.isFinite(m[k + j]), name);
+    }
+    assert.ok(ex > ext * 0.5 && ex < ext * 1.3 && my > ht * 0.25 && my < ht * 1.15, `${name} ${ex} ${my}`);
+  }
+});
