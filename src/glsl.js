@@ -467,8 +467,10 @@ void main(){
   c=mix(c*vec3(0.96,0.99,1.06),c*vec3(1.05,1.0,0.94),smoothstep(0.1,1.0,l));
   vec3 t=aces(c); vec2 q=uv-0.5; t*=1.0-dot(q,q)*0.55;
   t=pow(t,vec3(1.0/2.2));
-  float dn=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+G.cam.w)*43758.5453)-0.5;
-  oCol=vec4(t+dn/255.0,1.0);
+  t=mix(t,t*t*(3.0-2.0*t),0.22); float lg=dot(t,vec3(0.2126,0.7152,0.0722)); t=mix(vec3(lg),t,1.1);
+  float g1=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+G.cam.w)*43758.5453)-0.5;
+  float g2=fract(sin(dot(gl_FragCoord.xy,vec2(39.346,11.135))+G.cam.w*1.7)*24634.6345)-0.5;
+  oCol=vec4(t+(g1+g2)*(0.016*(1.0-abs(lg-0.45)*1.2)),1.0);
 }`;
 
 export const SHADOW_FS = HEAD + `

@@ -42,7 +42,12 @@ fn fs(i: VOut) -> @location(0) vec4f {
   t *= 1.0 - dot(q, q) * 0.55;
   // sRGB + dither (evita faixas no céu).
   t = pow(t, vec3f(1.0 / 2.2));
-  let dn = fract(sin(dot(i.pos.xy, vec2f(12.9898, 78.233)) + G.cam.w) * 43758.5453) - 0.5;
-  t += dn / 255.0;
+  // Acabamento de filme: curva em S suave, saturação levemente maior e grão fino (mais visível nos tons médios).
+  t = mix(t, t * t * (3.0 - 2.0 * t), 0.22);
+  let lg = dot(t, vec3f(0.2126, 0.7152, 0.0722));
+  t = mix(vec3f(lg), t, 1.1);
+  let g1 = fract(sin(dot(i.pos.xy, vec2f(12.9898, 78.233)) + G.cam.w) * 43758.5453) - 0.5;
+  let g2 = fract(sin(dot(i.pos.xy, vec2f(39.346, 11.135)) + G.cam.w * 1.7) * 24634.6345) - 0.5;
+  t += (g1 + g2) * (0.016 * (1.0 - abs(lg - 0.45) * 1.2));
   return vec4f(t, 1.0);
 }
