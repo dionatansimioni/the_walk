@@ -13,6 +13,7 @@ import leavesJpg from '../assets/tex/leaves.jpg';
 import fernPng from '../assets/tex/fern.png';
 import boulderBin from '../assets/models/boulder.bin';
 import deadlogBin from '../assets/models/deadlog.bin';
+import benchBin from '../assets/models/bench.bin';
 import { parseModel, toGameMesh } from './imported.js';
 import { mossify, tuftMesh } from './forestfloor.js';
 import { CLUMPS, BLADE_UV } from './foliagetex.js';
@@ -347,6 +348,7 @@ async function boot() {
     butterflies = new Butterflies(terrain.data, 28);
     const fernModels = [fern0Bin, fern1Bin, fern2Bin, fern3Bin].map((b) => parseModel(b).map((l) => toGameMesh(l, { cls: 4, layer: 3, scale: 2.3, swayFromY: 0.9, color: [0.72, 0.9, 0.62] })));
     const realBoulder = parseModel(boulderBin).map((l) => mossify(toGameMesh(l, { cls: 2, color: [0.30, 0.285, 0.265], scale: 1.6 }), 0.8));
+    const realBench = parseModel(benchBin).map((l) => toGameMesh(l, { cls: 1, color: [0.5, 0.5, 0.56] }));   // modelado no Blender (tools/blender/make_bench.py)
     const realLog = parseModel(deadlogBin).map((l) => mossify(toGameMesh(l, { cls: 3, color: [0.12, 0.092, 0.074], scale: 1.6 }), 0.45));
     const models = [
       { name: 'cows', lods: [M.cowMesh(1)], instances: herd.out, dynamic: true, radius: 2 },
@@ -368,7 +370,7 @@ async function boot() {
       { name: 'rocks', lods: [M.rockMesh(0, 3), M.rockMesh(1, 4)], instances: rocks.data(), dist: [260, 9000, 9000], radius: 1.6 },
       { name: 'chalets', lods: [M.chaletMesh()], instances: lm.chalets.data(), dist: [9e9, 9e9, 9e9], radius: 9 },
       { name: 'signs', lods: [M.signpostMesh()], instances: lm.signs.data(), dist: [9e9, 9e9, 9e9], radius: 3 },
-      { name: 'benches', lods: [M.benchMesh()], instances: lm.benches.data(), dist: [9e9, 9e9, 9e9], radius: 2 },
+      { name: 'benches', lods: realBench, instances: lm.benches.data(), dist: [60, 9e9, 9e9], radius: 2 },
       { name: 'crosses', lods: [M.summitCrossMesh()], instances: lm.crosses.data(), dist: [9e9, 9e9, 9e9], radius: 4 },
       { name: 'fences', lods: [M.fencePostMesh()], instances: lm.fences.data(), dist: [9e9, 9e9, 9e9], radius: 2 },
       { name: 'marmots', lods: [M.marmotMesh()], instances: lm.marmots.data(), dist: [9e9, 9e9, 9e9], radius: 0.6 },

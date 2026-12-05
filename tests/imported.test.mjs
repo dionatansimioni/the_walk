@@ -19,3 +19,13 @@ test('modelos importados (samambaia CC0): LODs decrescentes, valores finitos, uv
     }
   }
 });
+
+test('banco do Blender: formato com cor de vértice, LODs decrescentes, cor assada em [0,1], dimensões plausíveis', () => {
+  const lods = parseModel(readFileSync(new URL('../assets/models/bench.bin', import.meta.url)));
+  assert.equal(lods.length, 2);
+  assert.ok(lods[0].length > lods[1].length && lods[0].rgb && lods[0].rgb.length === lods[0].length / 8 * 3);
+  const m = toGameMesh(lods[0], { cls: 1 });
+  let mx = 0, my = 0, mz = 0;
+  for (let k = 0; k < m.length; k += VERT_FLOATS) { mx = Math.max(mx, Math.abs(m[k])); my = Math.max(my, m[k + 1]); mz = Math.max(mz, Math.abs(m[k + 2])); assert.ok(m[k + 6] >= 0 && m[k + 6] <= 1.01); assert.equal(Math.floor(m[k + 9] / 10 + 0.05), 1); }
+  assert.ok(mx > 0.85 && mx < 1.0 && my > 0.9 && my < 1.3 && mz < 0.5, `${mx} ${my} ${mz}`);
+});

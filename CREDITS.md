@@ -13,3 +13,5 @@ Fonte: https://www.swisstopo.admin.ch (termos de uso dos dados abertos: https://
 - **Áudio** (Wikimedia Commons, todos CC0 1.0): "Howling wind" (Tvabutzku1234) — vento; "433589 jackthemurray stream-river-water-up-close" (jackthemurray) — água; "Walking-on-gravel-38827" — passos (retimbrados para grama, rocha, neve e mata); "Fringilla coelebs singing in Norfolk, England" (Adam Clark) — canto de tentilhão. Preparo: `tools/fetch-commons-audio.mjs` e `tools/make-audio.sh`. Insetos e respiração continuam sintetizados.
 
 - **Grama fotográfica** (`assets/tex/grass_clumps.jpg`, `grass_blades.jpg`): recortes das texturas de Poly Haven `grass_medium_01` e `grass_medium_02` (CC0).
+
+- **Banco de madeira** (`assets/models/bench.bin`): modelado por script no Blender (`tools/blender/make_bench.py`), com oclusão ambiente assada pelo Cycles. Obra própria do projeto; o `.blend`/`.glb` intermediário não é versionado.
