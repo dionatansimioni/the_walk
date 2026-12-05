@@ -26,7 +26,7 @@ fn detail(layer: i32, p: vec2f, tile: f32, dist: f32) -> vec3f {
   let c = pow(textureSampleLevel(detTex, detSamp, p / tile, layer, lod).rgb, vec3f(2.2));
   let r = c / DMEAN[layer];
   let lr = pow(dot(r, vec3f(0.2126, 0.7152, 0.0722)), 0.78);   // comprime o contraste: sem pontos brancos estourados
-  return clamp(mix(vec3f(lr), r, 0.3), vec3f(0.2), vec3f(2.4));   // sobretudo luminância: evita matizes falsos
+  return clamp(mix(vec3f(lr), r, 0.3), vec3f(0.2), vec3f(1.6));   // sobretudo luminância: evita matizes falsos
 }
 fn detailTri(layer: i32, wp: vec3f, n: vec3f, tile: f32, dist: f32) -> vec3f {
   var w = pow(abs(n), vec3f(4.0)); w = w / (w.x + w.y + w.z);
@@ -86,7 +86,8 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   let mcn1 = mcn0 * mix(0.46, 0.95, photoSnow);
   let ml2 = dot(mcn1, vec3f(0.2126, 0.7152, 0.0722));   // a foto aérea é pálida e dessaturada: realça o matiz e escurece um pouco (exceto neve)
   let mcn = max(mix(vec3f(ml2), mcn1, mix(1.55, 1.0, photoSnow)), vec3f(0.0)) * mix(0.86, 1.0, photoSnow) * mix(1.0, 0.76, veg);
-  var alb = mix(mix(grassC, rockC, rock), mcn * (0.78 + 0.44 * n3), 0.9);
+  let photoW = mix(0.9, 0.5, (1.0 - rock) * (1.0 - photoSnow) * (1.0 - smoothstep(2300.0, 2700.0, h)));   // prados: mais material de grama, menos foto pálida
+  var alb = mix(mix(grassC, rockC, rock), mcn * (0.78 + 0.44 * n3), photoW);
 
   // ---- Neve e gelo ----
   let snowline = 2680.0 - 800.0 * G.horizon.w + (n1 - 0.5) * 300.0;

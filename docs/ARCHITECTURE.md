@@ -35,3 +35,7 @@ Chrome/Chromium: `chrome://flags/#enable-unsafe-webgpu` e `#enable-vulkan` (ou `
 
 ## Testes
 `npm test` (Node, 75 testes: malhas, terreno, props, sombras, áudio, modelos importados), `npm run test:gpu` e `npm run test:audio` (Chromium).
+
+## Fluxo de objetos modelados no Blender
+
+`tools/blender/*.py` (headless, Cycles/OptiX) → `data/blender/*.glb` (não versionado) → `node tools/import-glb.mjs <glb> <nome> <tris-LOD0,LOD1>` → `assets/models/<nome>.bin` (formato com cor de vértice, AO assada) → `parseModel`/`toGameMesh` em `src/main.js` (`blenderModel`). Hoje: banco, placa, cruzeiro e pedras de base. Para um objeto novo: reutilize `tools/blender/common.py` (`plank`, `rock`, `join`, `bake_ao`, `export`).
