@@ -22,7 +22,7 @@ import { loadAlbedo, loadDetail } from './world.js';
 import { INST_FLOATS } from './props.js';
 import { logMesh, stumpMesh, mossRockMesh, mossPatchMesh } from './forestfloor.js';
 import { makeFoliage } from './foliagetex.js';
-import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
+import { createWalker, updateWalker, placeWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
 import { GLRenderer } from './gl.js';
@@ -112,6 +112,7 @@ addEventListener('keydown', (e) => {
     case 'KeyM': audio.start(); audio.setMuted(!audio.muted); toast(audio.muted ? 'Som desligado' : 'Som ligado'); break;
     case 'KeyP': state.paused = !state.paused; toast(state.paused ? 'Hora fixa' : 'Tempo correndo'); break;
     case 'KeyV': toggleFree(); break;
+    case 'KeyB': landWhereFlown = !landWhereFlown; toast(landWhereFlown ? 'Ao sair do voo: pousar onde você voou' : 'Ao sair do voo: voltar ao ponto de partida do voo'); break;
     case 'KeyH': state.hud = !state.hud; $('hud').classList.toggle('on', state.hud); break;
     case 'KeyF': state.perf = !state.perf; $('perf').style.display = state.perf ? 'block' : 'none'; break;
   }
@@ -128,8 +129,15 @@ document.addEventListener('pointerlockchange', () => {
   $('card').classList.toggle('hide', locked || !renderer);
   if (!locked && renderer) { $('go').hidden = false; $('go').textContent = 'Continuar'; $('keys').hidden = false; }
 });
+let landWhereFlown = true;      // B: ao sair do voo, o caminhante pousa onde a câmera estava (atalho para chegar ao mirante)
 function toggleFree() {
   free.on = !free.on;
+  if (!free.on && landWhereFlown) {
+    const ok = placeWalker(walker, free.x, free.z);
+    walker.yaw = free.yaw; walker.pitch = 0;
+    toast(ok ? 'Pousou onde você voou' : 'Sem terreno caminhável por perto: voltou ao ponto anterior');
+    return;
+  }
   if (free.on) { free.x = cam.ex; free.y = cam.ey + 30; free.z = cam.ez; free.yaw = walker.yaw; free.pitch = walker.pitch; }
   toast(free.on ? `Câmera livre — ${Math.round(free.speed)} m/s (roda do mouse muda a velocidade, Shift = turbo, V volta)` : 'De volta à trilha');
 }
@@ -228,7 +236,7 @@ function frame(now) {
       const u = (keys.has('KeyE') || keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
       free.x += (-sy * cp * f + cy * r) * sp; free.z += (-cy * cp * f - sy * r) * sp; free.y += (sp2 * f + u) * sp;
     }
-    const lim = 3070;                                           // mantém dentro do mundo
+    const lim = 4140;                                           // mantém dentro do mundo (o mirante do lago fica em x≈4030)
     free.x = Math.max(-lim, Math.min(lim, free.x)); free.z = Math.max(-lim, Math.min(lim, free.z));
     free.y = Math.max(heightAt(terrain.data, free.x, free.z) + 2, Math.min(6000, free.y));   // nunca atravessa o chão
   } else
@@ -376,7 +384,7 @@ async function boot() {
       setStatus('Clique para entrar na trilha.');
     }
     window.__walk = { audio,
-      ready: true, backend: renderer.backend, renderer, walker, state, weather, cam,
+      ready: true, free, backend: renderer.backend, renderer, walker, state, weather, cam,
       startRecording() { frameN = 0; recording = true; renderer.gpuSamples.length = 0; renderer.recording = true; },
       stopRecording() { recording = false; renderer.recording = false; return { frames: Array.from(frameLog.subarray(1, frameN)), cpu: Array.from(cpuLog.subarray(1, frameN)), gpu: renderer.gpuSamples.slice() }; },
       setHour(h) { state.hour = h; state.timeFlow = 0; },

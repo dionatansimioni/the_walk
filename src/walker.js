@@ -134,6 +134,24 @@ export function updateWalker(w, dt, fwd, strafe, run) {
   w.fovKick += ((run && w.speed > WALK_SPEED * 1.2 ? 1 : 0) - w.fovKick) * (1 - Math.exp(-dt / 0.4));
 }
 
+/**
+ * Pousa o caminhante em (x, z) — usado ao sair do voo. Se o ponto não é caminhável (encosta íngreme ou água funda),
+ * procura em espiral o ponto caminhável mais próximo (até `maxR` m). Retorna false se não achou (o caminhante não se move).
+ */
+export function placeWalker(w, x, z, maxR = 60) {
+  const g = w.ground, lim = 0.9 * (g.half ?? 4608);
+  for (let r = 0; r <= maxR; r += 2) {
+    const n = r === 0 ? 1 : Math.ceil(r * 0.8);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, px = clamp(x + Math.cos(a) * r, -lim, lim), pz = clamp(z + Math.sin(a) * r, -lim, lim);
+      if (!walkable(g, px, pz)) continue;
+      w.x = px; w.z = pz; w.vx = 0; w.vz = 0; w.speed = 0; w.groundY = g.height(px, pz);
+      return true;
+    }
+  }
+  return false;
+}
+
 function walkable(g, x, z) {
   if (g.normalY(x, z) < MIN_NORMAL_Y) return false;
   return (g.waterDepth ? g.waterDepth(x, z) : 0) < MAX_WADE;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWalker, updateWalker, WALK_SPEED, RUN_SPEED, EYE_HEIGHT } from '../src/walker.js';
+import { createWalker, updateWalker, placeWalker, WALK_SPEED, RUN_SPEED, EYE_HEIGHT } from '../src/walker.js';
 import { WATER_LEVEL } from '../src/terrain.js';
 
 const flat = { height: () => 2000, normalY: () => 1 };
@@ -94,4 +94,20 @@ test('sem NaN após movimento aleatório longo', () => {
   const w = createWalker(slope(0.2), 0, 0);
   for (let i = 0; i < 5000; i++) { w.yaw += 0.01; updateWalker(w, DT, Math.sin(i * 0.01), Math.cos(i * 0.013), i % 300 < 100); }
   for (const k of ['x', 'z', 'eyeY', 'speed', 'effort', 'roll']) assert.ok(Number.isFinite(w[k]), k);
+});
+
+test('placeWalker: pousa no ponto se caminhável; senão no mais próximo; falha se não há nenhum', () => {
+  const w = createWalker(flat, 0, 0);
+  assert.equal(placeWalker(w, 120, -80), true);
+  assert.deepEqual([w.x, w.z, w.speed], [120, -80, 0]);
+  // Água funda em x < 50: o ponto é deslocado para a margem (x >= 50).
+  const lake = { height: () => 2000, normalY: () => 1, waterDepth: (x) => (x < 50 ? 5 : 0) };
+  const w2 = createWalker(lake, 100, 0);
+  assert.equal(placeWalker(w2, 40, 0), true);
+  assert.ok(w2.x >= 50 && w2.x < 62, `x=${w2.x}`);
+  // Tudo íngreme: não há onde pousar e o caminhante não se move.
+  const wall = { height: () => 2000, normalY: () => 0.2 };
+  const w3 = createWalker(wall, 5, 5);
+  assert.equal(placeWalker(w3, 40, 0), false);
+  assert.deepEqual([w3.x, w3.z], [5, 5]);
 });
