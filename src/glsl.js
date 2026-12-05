@@ -284,7 +284,7 @@ vec3 groundShade(vec3 p){
   return applyFogV(col,p);
 }
 vec3 waterNormal(vec2 p,float t,float wind){
-  float w=0.25+0.75*wind;
+  float w=0.08+0.92*wind;
   vec3 d1=vnoised(p*0.35+vec2(t*0.05,t*0.03)), d2=vnoised(p*1.1+vec2(-t*0.11,t*0.07)), d3=vnoised(p*3.3+vec2(t*0.2,-t*0.15));
   vec2 g=vec2(d1.y,d1.z)*0.35+vec2(d2.y,d2.z)*1.1*0.5+vec2(d3.y,d3.z)*3.3*0.18;
   return normalize(vec3(-g.x*0.05*w,1.0,-g.y*0.05*w));
@@ -299,10 +299,10 @@ void main(){
   vec3 refl=skyBase(vec3(R.x,abs(R.y),R.z));
   if(R.y>0.0){
     float t=3.0, prev=0.0; bool hit=false;
-    for(int s=0;s<36;s++){
+    for(int s=0;s<64;s++){
       vec3 q=wp+R*t; if(q.y>4800.0) break;
       if(q.y<terrainH(q.xz)){ hit=true; break; }
-      prev=t; t+=max(9.0,t*0.14);
+      prev=t; t+=max(7.0,t*0.11);
     }
     if(hit){ float lo=prev, hi=t;
       for(int k=0;k<4;k++){ float mid=0.5*(lo+hi); vec3 q=wp+R*mid; if(q.y<terrainH(q.xz)) hi=mid; else lo=mid; }

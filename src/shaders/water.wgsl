@@ -32,7 +32,7 @@ fn groundShade(p: vec3f) -> vec3f {
 }
 
 fn waterNormal(p: vec2f, t: f32, wind: f32) -> vec3f {
-  let w = 0.25 + 0.75 * wind;
+  let w = 0.08 + 0.92 * wind;
   let q1 = p * 0.35 + vec2f(t * 0.05, t * 0.03);
   let q2 = p * 1.1 + vec2f(-t * 0.11, t * 0.07);
   let q3 = p * 3.3 + vec2f(t * 0.2, -t * 0.15);
@@ -63,13 +63,13 @@ fn fs(i: VOut) -> @location(0) vec4f {
     var t = 3.0;
     var hit = false;
     var prev = 0.0;
-    for (var s = 0; s < 56; s++) {
+    for (var s = 0; s < 76; s++) {
       let q = wp + R * t;
       if (q.y > 4800.0) { break; }
       let th = terrainH(q.xz);
       if (q.y < th) { hit = true; break; }
       prev = t;
-      t += max(6.0, t * 0.09);
+      t += max(6.0, t * 0.1);
     }
     if (hit) {
       // Refina por bisseção entre prev e t.
