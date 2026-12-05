@@ -1,7 +1,7 @@
 {
   "name": "the-walk",
   "version": "0.1.0",
-  "description": "Simulação de caminhada pelos Alpes suíços (Zermatt/Matterhorn), WebGPU com fallback WebGL2, sem engines.",
+  "description": "Contemplative walking simulation and benchmark in the Swiss Alps (Zermatt/Matterhorn), WebGPU with WebGL2 fallback, no engines.",
   "scripts": {
     "build": "node tools/build.mjs",
     "test": "node --test 'tests/*.test.mjs'",

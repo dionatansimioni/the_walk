@@ -37,11 +37,11 @@ test('passeio: o plano avança em ordem e o movimento é contínuo dentro de cad
 });
 test('pontuação: 60 fps constantes ≈ 6000; engasgos reduzem; ordem das notas', () => {
   const smooth = computeStats(Array(600).fill(1000 / 60));
-  assert.equal(smooth.score, 6000); assert.equal(smooth.tier, 'Excelente'); assert.ok(Math.abs(smooth.avgFps - 60) < 1e-9);
+  assert.equal(smooth.score, 6000); assert.equal(smooth.tier, 'excellent'); assert.ok(Math.abs(smooth.avgFps - 60) < 1e-9);
   const stutter = computeStats([...Array(580).fill(1000 / 60), ...Array(20).fill(100)]);
   assert.ok(stutter.score < smooth.score && stutter.minFps < 11 && stutter.low1Fps < 11);
   assert.ok(computeStats(Array(100).fill(1000 / 30)).score < smooth.score);
-  assert.equal(tierOf(100), 'Básico'); assert.equal(tierOf(3500), 'Bom'); assert.equal(tierOf(99999), 'Excelente');
+  assert.equal(tierOf(100), 'basic'); assert.equal(tierOf(3500), 'good'); assert.equal(tierOf(99999), 'excellent');
   assert.equal(computeStats([]).score, 0);
 });
 test('estatísticas por plano somam todos os quadros', () => {

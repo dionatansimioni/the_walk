@@ -1,15 +1,17 @@
 // Interface do benchmark: resultado, gráfico de FPS e exportação. Sem lógica de pontuação (ver benchmark.js).
-import { BENCH_VERSION } from './benchmark.js';
+import { BENCH_VERSION, tierIndex } from './benchmark.js';
+import { t } from './i18n.js';
 
 const fmt = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '—');
 
 /** Resumo em texto (para copiar/colar em fóruns). */
 export function resultText(r) {
-  return [`The Walk — Benchmark v${r.version}`, `Pontuação: ${r.score} (${r.tier})` + (r.allScores && r.allScores.length > 1 ? ` — mediana de ${r.allScores.join(', ')}` : ''),
-    `FPS médio ${fmt(r.avgFps)} · mín ${fmt(r.minFps)} · máx ${fmt(r.maxFps)} · 1% piores ${fmt(r.low1Fps)}`,
-    `Tempo de quadro médio ${fmt(r.avgMs, 2)} ms` + (r.gpuMs ? ` · GPU ${fmt(r.gpuMs, 2)} ms` : ''),
-    `${r.backend} · ${r.width}×${r.height} (${r.preset}) · ${r.frames} quadros em ${fmt(r.duration, 0)} s`,
-    `GPU: ${r.gpu}`, ...r.perShot.map((p) => `  ${p.name}: ${fmt(p.fps)} fps`)].join('\n');
+  const tier = t('tiers')[tierIndex(r.score)], multi = r.allScores && r.allScores.length > 1;
+  return [t('txtTitle', { v: r.version }), t('txtScore', { score: r.score, tier }) + (multi ? t('txtMedian', { scores: r.allScores.join(', ') }) : ''),
+    t('txtFps', { avg: fmt(r.avgFps), min: fmt(r.minFps), max: fmt(r.maxFps), low: fmt(r.low1Fps) }),
+    t('txtMs', { ms: fmt(r.avgMs, 2) }) + (r.gpuMs ? t('txtGpuMs', { ms: fmt(r.gpuMs, 2) }) : ''),
+    `${r.backend} · ${r.width}×${r.height} (${r.preset}) · ${r.frames} / ${fmt(r.duration, 0)} s`,
+    t('txtGpu', { gpu: r.gpu }), ...r.perShot.map((p) => t('txtShot', { name: t(p.name), fps: fmt(p.fps) }))].join('\n');
 }
 
 /** Gráfico de FPS (média a cada ~0,5 s) com separadores dos planos. */
@@ -37,11 +39,11 @@ export function fpsSeries(times, frameMs, win = 0.5) {
 }
 
 export function showResults(r, series, edges, $) {
-  $('bver').textContent = `Benchmark v${BENCH_VERSION}${r.official ? '' : ' · execução não oficial (velocidade alterada)'}`;
-  $('bscore').textContent = String(r.score); $('btier').textContent = r.tier;
+  $('bver').textContent = `Benchmark v${BENCH_VERSION}${r.official ? '' : t('bUnofficial')}`;
+  $('bscore').textContent = String(r.score); $('btier').textContent = t('tiers')[tierIndex(r.score)];
   const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
-  $('bgrid').innerHTML = cell(fmt(r.avgFps), 'FPS médio') + cell(fmt(r.minFps), 'FPS mínimo') + cell(fmt(r.maxFps), 'FPS máximo') + cell(fmt(r.low1Fps), '1% piores (FPS)') + cell(fmt(r.avgMs, 2) + ' ms', 'quadro médio') + (r.gpuMs ? cell(fmt(r.gpuMs, 2) + ' ms', 'GPU média') : '');
+  $('bgrid').innerHTML = cell(fmt(r.avgFps), t('sAvg')) + cell(fmt(r.minFps), t('sMin')) + cell(fmt(r.maxFps), t('sMax')) + cell(fmt(r.low1Fps), t('sLow')) + cell(fmt(r.avgMs, 2) + ' ms', t('sFrame')) + (r.gpuMs ? cell(fmt(r.gpuMs, 2) + ' ms', t('sGpu')) : '');
   drawGraph($('bgraph'), series, edges, r.refreshHz || 0);
-  $('bmeta').textContent = `${r.backend} · ${r.width}×${r.height} (${r.preset}) · ${r.gpu} · ` + r.perShot.map((p) => `${p.name} ${fmt(p.fps, 0)} fps`).join(' · ') + (r.allScores && r.allScores.length > 1 ? ` · mediana de ${r.allScores.length} execuções (${r.allScores.join(', ')})` : '') + (r.best ? ` · melhor local: ${r.best}` : '');
+  $('bmeta').textContent = `${r.backend} · ${r.width}×${r.height} (${r.preset}) · ${r.gpu} · ` + r.perShot.map((p) => `${t(p.name)} ${fmt(p.fps, 0)} fps`).join(' · ') + (r.allScores && r.allScores.length > 1 ? t('bMedian', { n: r.allScores.length, scores: r.allScores.join(', ') }) : '') + (r.best ? t('bBest', { v: r.best }) : '');
   $('bres').classList.remove('hide');
 }

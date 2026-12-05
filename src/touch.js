@@ -2,6 +2,8 @@
 // A lógica numérica (zona morta, curva do joystick, sensibilidade do olhar) é pura e testável; a interface é montada por DOM.
 
 /** Converte o deslocamento do dedo (px) em comando de caminhada. `radius` = curso máximo do joystick. */
+import { t } from './i18n.js';
+
 export function joystickVector(dx, dy, radius = 56, dead = 0.14) {
   const len = Math.hypot(dx, dy);
   let m = Math.min(1, len / radius);
@@ -49,11 +51,11 @@ export class TouchControls {
     const st = document.createElement('style'); st.textContent = CSS; document.head.append(st);
     const el = this.el = document.createElement('div'); el.id = 'tc';
     el.innerHTML = `<div class="zone zl"><div class="stick"><i></i></div></div><div class="zone zr"></div>
-      <button class="btn menu" data-a="menu" aria-label="Menu">☰</button>
+      <button class="btn menu" data-a="menu" aria-label="${t('tMenu')}">☰</button>
       <div class="btns">
-        <button class="btn" data-a="up" hidden aria-label="Subir">▲</button><button class="btn" data-a="down" hidden aria-label="Descer">▼</button>
-        <button class="btn" data-a="run" aria-label="Correr">Correr</button><button class="btn" data-a="fly" aria-label="Voar">Voo</button>
-        <button class="btn" data-a="view" aria-label="Ir ao mirante">Mirante</button><button class="btn" data-a="weather" aria-label="Clima">Clima</button>
+        <button class="btn" data-a="up" hidden aria-label="${t('tUp')}">▲</button><button class="btn" data-a="down" hidden aria-label="${t('tDown')}">▼</button>
+        <button class="btn" data-a="run" aria-label="${t('tRun')}">${t('tRun')}</button><button class="btn" data-a="fly" aria-label="${t('tFly')}">${t('tFly')}</button>
+        <button class="btn" data-a="view" aria-label="${t('tView')}">${t('tView')}</button><button class="btn" data-a="weather" aria-label="${t('tWeather')}">${t('tWeather')}</button>
       </div>`;
     root.append(el);
     this.stick = el.querySelector('.stick'); this.thumb = this.stick.firstElementChild;

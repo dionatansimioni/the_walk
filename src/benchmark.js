@@ -21,7 +21,7 @@ function trailAtFrac(trail, f) {
 
 /**
  * Monta os planos. `ctx`: { trail, heightAt(x,z), waterLevel, lake:{x,z,r}, viewpoint:{x,z}, signs:[{x,z}], landmark:{x,z} (placa do mirante) }.
- * Cada plano tem `name`, `dur` (s) e `pose(u)` com u em [0,1] → { x, y, z, yaw, pitch }.
+ * Cada plano tem `name` (chave de tradução `shotN`), `dur` (s) e `pose(u)` com u em [0,1] → { x, y, z, yaw, pitch }.
  */
 export function buildShots(ctx) {
   const { trail, heightAt, waterLevel, lake, viewpoint } = ctx;
@@ -34,29 +34,29 @@ export function buildShots(ctx) {
   };
   const shots = [];
   // 1. Trilha na floresta: câmera na altura dos olhos, avançando devagar.
-  shots.push({ name: 'Floresta de abetos', dur: 16, pose: (u) => {
+  shots.push({ name: 'shot1', dur: 16, pose: (u) => {
     const p = trailAtFrac(trail, lerp(0.004, 0.05, ease(u))), s = Math.sin(u * 6.28) * 0.06;
     return { x: p.x, y: gy(p.x, p.z, 1.7), z: p.z, yaw: p.yaw + s, pitch: 0.03 };
   } });
   // 2. Prado florido: câmera baixa, olhando de lado sobre as flores e a grama.
-  shots.push({ name: 'Prados floridos', dur: 16, pose: (u) => {
+  shots.push({ name: 'shot2', dur: 16, pose: (u) => {
     const p = trailAtFrac(trail, lerp(0.50, 0.535, u));
     return { x: p.x, y: gy(p.x, p.z, 0.8), z: p.z, yaw: p.yaw + lerp(0.7, 0.35, ease(u)), pitch: -0.07 };
   } });
   // 3. Placa de trilha: órbita lenta.
   const sg = ctx.signs[Math.min(1, ctx.signs.length - 1)];
-  if (sg) shots.push({ name: 'Sinalização', dur: 14, pose: (u) => orbit(sg.x, sg.z, 5.5, -1.9, -0.7, 1.9, -0.02, ease(u), 1.8) });
+  if (sg) shots.push({ name: 'shot3', dur: 14, pose: (u) => orbit(sg.x, sg.z, 5.5, -1.9, -0.7, 1.9, -0.02, ease(u), 1.8) });
   // 4. Sobrevoo do vale: sobe acompanhando a trilha (estressa o relevo e o alcance das árvores).
-  shots.push({ name: 'Sobrevoo do vale', dur: 18, pose: (u) => {
+  shots.push({ name: 'shot4', dur: 18, pose: (u) => {
     const p = trailAtFrac(trail, lerp(0.45, 0.82, ease(u))), h = lerp(60, 260, ease(u));
     return { x: p.x, y: gy(p.x, p.z, h), z: p.z, yaw: p.yaw + 0.25, pitch: lerp(-0.22, -0.12, u) };
   } });
   // 5. Mirante: órbita em torno da placa do mirante, do lado oposto ao lago, de modo que o lago apareça atrás dela.
   const cr = ctx.landmark || viewpoint, base = Math.atan2(cr.z - lake.z, cr.x - lake.x);
-  shots.push({ name: 'Mirante', dur: 16, pose: (u) => orbit(cr.x, cr.z, 11, base + 0.9, base - 0.3, 2.4, -0.03, ease(u), 1.5) });
+  shots.push({ name: 'shot5', dur: 16, pose: (u) => orbit(cr.x, cr.z, 11, base + 0.9, base - 0.3, 2.4, -0.03, ease(u), 1.5) });
   // 6. Riffelsee: dolly baixo rumo à margem, com o Matterhorn refletido.
   const toLake = yawTo(lake.x - viewpoint.x, lake.z - viewpoint.z);
-  shots.push({ name: 'Riffelsee e o Matterhorn', dur: 16, pose: (u) => {
+  shots.push({ name: 'shot6', dur: 16, pose: (u) => {
     const d = lerp(46, 12, ease(u)), ux = (viewpoint.x - lake.x), uz = (viewpoint.z - lake.z), l = Math.hypot(ux, uz);
     const x = lake.x + ux / l * (lake.r - 18 + d * 0.4) + 0, z = lake.z + uz / l * (lake.r - 18 + d * 0.4);
     return { x, y: gy(x, z, 1.6), z, yaw: toLake + lerp(0.12, -0.05, ease(u)), pitch: lerp(0.02, 0.1, ease(u)) };
@@ -80,7 +80,8 @@ export function sampleTour(shots, t) {
 }
 
 // ---------------- Pontuação ----------------
-export const TIERS = [[1500, 'Básico'], [3000, 'Médio'], [4500, 'Bom'], [6000, 'Alto'], [Infinity, 'Excelente']];
+export const TIERS = [[1500, 'basic'], [3000, 'medium'], [4500, 'good'], [6000, 'high'], [Infinity, 'excellent']];   // ids; os rótulos vêm de i18n (`tiers`, mesma ordem)
+export const tierIndex = (score) => TIERS.findIndex(([lim]) => score < lim);
 export const tierOf = (score) => TIERS.find(([lim]) => score < lim)[1];
 
 /**

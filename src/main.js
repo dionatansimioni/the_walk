@@ -13,6 +13,7 @@ import leavesJpg from '../assets/tex/leaves.jpg';
 import fernPng from '../assets/tex/fern.png';
 import boulderBin from '../assets/models/boulder.bin';
 import deadlogBin from '../assets/models/deadlog.bin';
+import { t, setLang, applyLang, detectLang, getLang } from './i18n.js';
 import { buildShots, sampleTour, totalDuration, computeStats, BENCH_VERSION, WARMUP_S, WEATHER_IDX } from './benchmark.js';
 import { showResults, fpsSeries, resultText } from './benchui.js';
 import { TouchControls, isTouchDevice } from './touch.js';
@@ -59,11 +60,11 @@ const state = {
 };
 // Presets de clima: [nuvens, névoa, neve, vento]
 const WEATHER = [
-  { name: 'Céu limpo', cloud: 0.18, fog: 0.05, snow: 0.0, wind: 0.25 },
-  { name: 'Nuvens esparsas', cloud: 0.5, fog: 0.15, snow: 0.0, wind: 0.5 },
-  { name: 'Encoberto', cloud: 0.92, fog: 0.4, snow: 0.1, wind: 0.7 },
-  { name: 'Névoa no vale', cloud: 0.4, fog: 0.85, snow: 0.0, wind: 0.15 },
-  { name: 'Neve alta', cloud: 0.75, fog: 0.3, snow: 0.8, wind: 0.6 },
+  { name: 'wClear', cloud: 0.18, fog: 0.05, snow: 0.0, wind: 0.25 },
+  { name: 'wSparse', cloud: 0.5, fog: 0.15, snow: 0.0, wind: 0.5 },
+  { name: 'wOvercast', cloud: 0.92, fog: 0.4, snow: 0.1, wind: 0.7 },
+  { name: 'wFog', cloud: 0.4, fog: 0.85, snow: 0.0, wind: 0.15 },
+  { name: 'wSnow', cloud: 0.75, fog: 0.3, snow: 0.8, wind: 0.6 },
 ];
 const weather = { cloud: WEATHER[0].cloud, fog: WEATHER[0].fog, snow: WEATHER[0].snow, wind: WEATHER[0].wind };
 if (params.has('w')) state.weatherIdx = Math.min(WEATHER.length - 1, +params.get('w') | 0);
@@ -78,16 +79,25 @@ const audio = new WalkAudio({ wind: windOpus, water: waterOpus, birds: birdsOpus
 const sky = createSky();
 const cam = { ex: 0, ey: 0, ez: 0, yaw: 0, pitch: 0, roll: 0, pitchBob: 0, fovKick: 0, time: 0, sky, weather };
 
+// Idioma: ?lang= > preferência salva > idioma do navegador. Trocar no seletor recarrega a página.
+{
+  let saved = null; try { saved = localStorage.getItem('walk.lang'); } catch { /* armazenamento bloqueado */ }
+  setLang(detectLang(location.search, saved, navigator.language)); applyLang();
+  const sel = $('lang'); sel.value = getLang();
+  sel.addEventListener('change', () => {
+    try { localStorage.setItem('walk.lang', sel.value); } catch { /* ignora */ }
+    const u = new URL(location.href); u.searchParams.delete('lang'); location.href = u.toString();
+  });
+}
 function setStatus(t, p) { $('status').textContent = t; if (p != null) $('bar').style.width = (p * 100).toFixed(0) + '%'; }
 function toast(msg, ms = 1800) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), ms); }
 function showError(e) {
   console.error(e);
   $('barWrap').hidden = true; $('go').hidden = true;
-  setStatus('Não foi possível iniciar.');
+  setStatus(t('failed'));
   const el = $('err'); el.hidden = false;
   el.textContent = String(e && e.message || e) +
-    '\n\nTente o modo "WebGL2 (compatível)" no seletor "Gráficos" abaixo. Para usar WebGPU no Chrome (Linux), ' +
-    'abra chrome://gpu e confira se "WebGPU" está como "Hardware accelerated".';
+    t('failedHint');
 }
 
 /** Cria o renderizador conforme a preferência; em 'auto', cai para WebGL2 se o WebGPU faltar, falhar ou for por software. */
@@ -98,7 +108,7 @@ async function createRenderer(models, world) {
   let why = '';
   if (gfxPref !== 'gl') {
     try {
-      if (!navigator.gpu) throw new Error('o navegador não expõe WebGPU');
+      if (!navigator.gpu) throw new Error(t('noWebgpu'));
       const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
       if (!ad) throw new Error('nenhum adaptador WebGPU (GPU/driver sem suporte)');
       if (gfxPref === 'auto' && (ad.isFallbackAdapter || ad.info?.isFallbackAdapter)) throw new Error('o WebGPU roda por software (lento)');
@@ -118,11 +128,11 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   switch (e.code) {
     case 'KeyC': cycleWeather(); break;
-    case 'KeyM': audio.start(); audio.setMuted(!audio.muted); toast(audio.muted ? 'Som desligado' : 'Som ligado'); break;
-    case 'KeyP': state.paused = !state.paused; toast(state.paused ? 'Hora fixa' : 'Tempo correndo'); break;
+    case 'KeyM': audio.start(); audio.setMuted(!audio.muted); toast(t(audio.muted ? 'soundOff' : 'soundOn')); break;
+    case 'KeyP': state.paused = !state.paused; toast(t(state.paused ? 'timeFixed' : 'timeRunning')); break;
     case 'KeyV': toggleFree(); break;
     case 'KeyG': goViewpoint(); break;
-    case 'KeyB': landWhereFlown = !landWhereFlown; toast(landWhereFlown ? 'Ao sair do voo: pousar onde você voou' : 'Ao sair do voo: voltar ao ponto de partida do voo'); break;
+    case 'KeyB': landWhereFlown = !landWhereFlown; toast(t(landWhereFlown ? 'landOn' : 'landBack')); break;
     case 'KeyH': state.hud = !state.hud; $('hud').classList.toggle('on', state.hud); break;
     case 'KeyF': state.perf = !state.perf; $('perf').style.display = state.perf ? 'block' : 'none'; break;
   }
@@ -137,14 +147,14 @@ document.addEventListener('mousemove', (e) => {
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas;
   $('card').classList.toggle('hide', locked || !renderer);
-  if (!locked && renderer) { $('go').hidden = false; $('go').textContent = 'Continuar'; $('keys').hidden = false; }
+  if (!locked && renderer) { $('go').hidden = false; $('go').textContent = t('resume'); $('keys').hidden = false; }
 });
-function cycleWeather() { state.weatherIdx = (state.weatherIdx + 1) % WEATHER.length; toast('Clima: ' + WEATHER[state.weatherIdx].name); }
+function cycleWeather() { state.weatherIdx = (state.weatherIdx + 1) % WEATHER.length; toast(t('weather', { name: t(WEATHER[state.weatherIdx].name) })); }
 function goViewpoint() {   // vai direto ao mirante, olhando para o lago
   if (!viewpoint || !walker) return;
   if (free.on) { free.on = false; touch?.setFlying(false); }
   placeWalker(walker, viewpoint.x, viewpoint.z, 10); walker.yaw = Math.atan2(-(LAKE.x - walker.x), -(LAKE.z - walker.z)); walker.pitch = 0.02;
-  toast('Você está no mirante do Riffelsee', 3000);
+  toast(t('atViewpoint'), 3000);
 }
 let landWhereFlown = true;      // B: ao sair do voo, o caminhante pousa onde a câmera estava (atalho para chegar ao mirante)
 function toggleFree() {
@@ -152,16 +162,16 @@ function toggleFree() {
   if (!free.on && landWhereFlown) {
     const ok = placeWalker(walker, free.x, free.z);
     walker.yaw = free.yaw; walker.pitch = 0;
-    toast(ok ? 'Pousou onde você voou' : 'Sem terreno caminhável por perto: voltou ao ponto anterior');
+    toast(t(ok ? 'landed' : 'noGround'));
     return;
   }
   if (free.on) { free.x = cam.ex; free.y = cam.ey + 30; free.z = cam.ez; free.yaw = walker.yaw; free.pitch = walker.pitch; }
-  toast(free.on ? `Câmera livre — ${Math.round(free.speed)} m/s (' + (touch ? 'use ▲/▼ para altura; Voo volta' : 'roda do mouse muda a velocidade, Shift = turbo, V volta') + ')` : 'De volta à trilha');
+  toast(free.on ? t('freeCam', { speed: Math.round(free.speed), hint: t(touch ? 'freeHintTouch' : 'freeHintDesk') }) : t('backOnTrail'));
 }
 addEventListener('wheel', (e) => {
   if (!free.on) return;
   free.speed = Math.min(2500, Math.max(5, free.speed * Math.exp(-e.deltaY * 0.0015)));
-  toast(`Câmera livre — ${Math.round(free.speed)} m/s`);
+  toast(t('freeSpeed', { speed: Math.round(free.speed) }));
 }, { passive: true });
 // Toque: sem trava de ponteiro; "locked" vale enquanto os controles na tela estão ativos.
 const touchMode = isTouchDevice();
@@ -169,13 +179,13 @@ const touch = touchMode ? new TouchControls({
   look: (y, p) => { yawInput += y; pitchInput += p; },
   key: (c, d) => (d ? keys.add(c) : keys.delete(c)),
   press: (a) => { if (a === 'fly') toggleFree(); else if (a === 'view') goViewpoint(); else if (a === 'weather') cycleWeather(); },
-  menu: () => { locked = false; touch.show(false); $('card').classList.remove('hide'); $('go').hidden = false; $('go').textContent = 'Continuar'; $('keys').hidden = false; },
+  menu: () => { locked = false; touch.show(false); $('card').classList.remove('hide'); $('go').hidden = false; $('go').textContent = t('resume'); $('keys').hidden = false; },
 }) : null;
-if (touch) $('keys').innerHTML = '<kbd>Joystick</kbd><span>toque e arraste na metade esquerda para caminhar</span><kbd>Arrastar</kbd><span>na metade direita, para olhar em volta</span><kbd>Correr</kbd><span>liga/desliga o passo rápido</span><kbd>Voo</kbd><span>câmera livre (▲/▼ altura; ao sair você pousa onde voou)</span><kbd>Mirante</kbd><span>vai direto ao lago</span><kbd>Clima</kbd><span>limpo / nuvens / névoa / neve</span><kbd>☰</kbd><span>menu</span>';
+if (touch) { $('keys').dataset.i18nHtml = 'keysTouch'; $('keys').innerHTML = t('keysTouch'); }
 if (touch) {   // hora do dia e pausa no menu (no desktop são as teclas [ ] P)
   const bar = document.createElement('div'); bar.className = 'actions'; bar.style.marginTop = '14px';
-  for (const [t, fn] of [['− 1 h', () => { state.hour = (state.hour + 23) % 24; }], ['+ 1 h', () => { state.hour = (state.hour + 1) % 24; }], ['Pausa / retomar', () => { state.paused = !state.paused; toast(state.paused ? 'Hora fixa' : 'Tempo correndo'); }]]) {
-    const b = document.createElement('button'); b.textContent = t; b.className = 'sec'; b.style.cssText = 'flex:1 1 28%;padding:8px 12px'; b.addEventListener('click', fn); bar.append(b);
+  for (const [label, fn] of [[t('hourMinus'), () => { state.hour = (state.hour + 23) % 24; }], [t('hourPlus'), () => { state.hour = (state.hour + 1) % 24; }], [t('pauseResume'), () => { state.paused = !state.paused; toast(t(state.paused ? 'timeFixed' : 'timeRunning')); }]]) {
+    const b = document.createElement('button'); b.textContent = label; b.className = 'sec'; b.style.cssText = 'flex:1 1 28%;padding:8px 12px'; b.addEventListener('click', fn); bar.append(b);
   }
   $('keys').after(bar);
 }
@@ -187,7 +197,7 @@ const benchSpeed = +(params.get('benchspeed') || 1), benchAt = +(params.get('ben
 function startBench(plan = 1) {
   if (!renderer || !benchCtx || bench.active) return;
   const H = +$('bpre').value, ch = renderer.canvas.height;
-  Object.assign(bench, { active: true, plan, runs: [], shots: buildShots(benchCtx), prevScale: renderer.scale, preset: H ? H + 'p' : 'nativa' });
+  Object.assign(bench, { active: true, plan, runs: [], shots: buildShots(benchCtx), prevScale: renderer.scale, preset: H ? H + 'p' : t('bNative') });
   bench.total = totalDuration(bench.shots);
   renderer.resize(H ? Math.max(0.25, Math.min(3, H / ch)) : 1);
   Object.assign(weather, { cloud: WEATHER[WEATHER_IDX].cloud, fog: WEATHER[WEATHER_IDX].fog, snow: 0, wind: WEATHER[WEATHER_IDX].wind }); state.weatherIdx = WEATHER_IDX;
@@ -199,11 +209,11 @@ function startBench(plan = 1) {
 /** Zera o estado de uma execução (o benchmark pode encadear várias para tirar a mediana). */
 function beginRun() {
   Object.assign(bench, { t0: 0, runT0: 0, phase: 'warm', ms: [], tt: [], shotOf: [], liveT: 0, lastShot: -1 });
-  $('bttl').textContent = bench.shots[0].name; $('bfade').style.opacity = 0; $('bprog').style.width = '0';
-  $('bsub').textContent = (bench.plan > 1 ? `Execução ${bench.runs.length + 1} de ${bench.plan} · ` : '') + 'Pré-carregando a cena…';
+  $('bttl').textContent = t(bench.shots[0].name); $('bfade').style.opacity = 0; $('bprog').style.width = '0';
+  $('bsub').textContent = (bench.plan > 1 ? t('bRunOf', { i: bench.runs.length + 1, n: bench.plan }) + ' · ' : '') + t('bPreload');
 }
 function endBench(done) {
-  if (!done) { bench.active = false; renderer.recording = false; $('bov').classList.remove('on'); renderer.resize(bench.prevScale); $('hud').classList.add('on'); $('card').classList.remove('hide'); $('go').hidden = false; $('go').textContent = 'Continuar'; return; }
+  if (!done) { bench.active = false; renderer.recording = false; $('bov').classList.remove('on'); renderer.resize(bench.prevScale); $('hud').classList.add('on'); $('card').classList.remove('hide'); $('go').hidden = false; $('go').textContent = t('resume'); return; }
   renderer.recording = false;
   const st = computeStats(bench.ms, bench.shotOf), gs = renderer.gpuSamples, gpuMs = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : 0;
   bench.runs.push({ version: BENCH_VERSION, official: benchSpeed === 1 && !benchAt, ...st, perShot: st.perShot.map((p) => ({ ...p, name: bench.shots[p.shot].name })), gpuMs,
@@ -238,15 +248,15 @@ function benchTick(now, dtMs) {
     const el = now - bench.t0, p = warmPose(el); p.fade = 0;
     $('bfade').style.opacity = Math.max(0, 1 - el / 600);
     const grassBusy = renderer.grass && renderer.grass.row < renderer.grass.S;
-    if (el >= WARM_HOLD * 2 + bench.shots.length * WARM_SHOT && !grassBusy) { bench.phase = 'run'; bench.runT0 = now; renderer.gpuSamples.length = 0; renderer.recording = true; $('bsub').textContent = (bench.plan > 1 ? `Execução ${bench.runs.length + 1} de ${bench.plan}` : 'Benchmark'); }
+    if (el >= WARM_HOLD * 2 + bench.shots.length * WARM_SHOT && !grassBusy) { bench.phase = 'run'; bench.runT0 = now; renderer.gpuSamples.length = 0; renderer.recording = true; $('bsub').textContent = (bench.plan > 1 ? t('bRunOf', { i: bench.runs.length + 1, n: bench.plan }) : 'Benchmark'); }
     return p;
   }
-  const t = benchAt + ((now - bench.runT0) / 1000) * benchSpeed;
-  if (t >= bench.total) { endBench(true); return sampleTour(bench.shots, bench.total); }
-  const p = sampleTour(bench.shots, t);
-  if (dtMs > 0 && bench.ms.length < 1e6 && t > 0.05) { bench.ms.push(dtMs); bench.tt.push(t / benchSpeed); bench.shotOf.push(p.shot); }
-  if (p.shot !== bench.lastShot) { bench.lastShot = p.shot; $('bttl').textContent = p.shotName; $('bsub').textContent = (bench.plan > 1 ? `Execução ${bench.runs.length + 1} de ${bench.plan} · ` : '') + `Cena ${p.shot + 1} de ${bench.shots.length}`; }
-  $('bfade').style.opacity = p.fade; $('bprog').style.width = (100 * t / bench.total) + '%';
+  const ts = benchAt + ((now - bench.runT0) / 1000) * benchSpeed;
+  if (ts >= bench.total) { endBench(true); return sampleTour(bench.shots, bench.total); }
+  const p = sampleTour(bench.shots, ts);
+  if (dtMs > 0 && bench.ms.length < 1e6 && ts > 0.05) { bench.ms.push(dtMs); bench.tt.push(ts / benchSpeed); bench.shotOf.push(p.shot); }
+  if (p.shot !== bench.lastShot) { bench.lastShot = p.shot; $('bttl').textContent = t(p.shotName); $('bsub').textContent = (bench.plan > 1 ? t('bRunOf', { i: bench.runs.length + 1, n: bench.plan }) + ' · ' : '') + t('bSceneOf', { i: p.shot + 1, n: bench.shots.length }); }
+  $('bfade').style.opacity = p.fade; $('bprog').style.width = (100 * ts / bench.total) + '%';
   bench.liveT += dtMs; if (bench.liveT > 250 && dtMs > 0) { bench.liveT = 0; $('blive').textContent = `${(1000 / dtMs).toFixed(0)} fps\n${dtMs.toFixed(1)} ms`; }
   return p;
 }
@@ -256,7 +266,7 @@ $('bagain').addEventListener('click', () => { $('bres').classList.add('hide'); s
 $('bback').addEventListener('click', () => { $('bres').classList.add('hide'); $('card').classList.remove('hide'); });
 $('bcancel').addEventListener('click', () => endBench(false));
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && bench.active) endBench(false); });
-$('bcopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(resultText(bench.result)); toast('Resultado copiado'); } catch { toast('Não foi possível copiar'); } });
+$('bcopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(resultText(bench.result)); toast(t('bCopied')); } catch { toast(t('bCopyFail')); } });
 $('bjson').addEventListener('click', () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(bench.result, null, 2)], { type: 'application/json' }));
   a.download = `the-walk-benchmark-${bench.result.score}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -432,11 +442,11 @@ function frame(now) {
     hudT = 0;
     $('alt').textContent = Math.round(free.on ? free.y : walker.groundY + EYE_HEIGHT);
     const deg = ((-(free.on ? free.yaw : walker.yaw) * 180 / Math.PI) % 360 + 360) % 360;
-    $('hdg').textContent = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'][Math.round(deg / 45) % 8] + ' ' + Math.round(deg) + '°';
+    $('hdg').textContent = t('compass')[Math.round(deg / 45) % 8] + ' ' + Math.round(deg) + '°';
     if (viewpoint) {   // destino: distância e direção relativa ao olhar
       const px = free.on ? free.x : walker.x, pz = free.on ? free.z : walker.z, dx = viewpoint.x - px, dz = viewpoint.z - pz, d = Math.hypot(dx, dz);
       const rel = ((Math.atan2(dx, -dz) * 180 / Math.PI - deg) % 360 + 360) % 360;
-      $('dest').textContent = d < 25 ? 'Mirante: você chegou' : `Mirante ${['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][Math.round(rel / 45) % 8]} ${d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d) + ' m'}`;
+      $('dest').textContent = d < 25 ? t('destArrived') : t('dest', { arrow: ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][Math.round(rel / 45) % 8], dist: d >= 1000 ? t('km', { v: (d / 1000).toFixed(1).replace('.', getLang() === 'pt' ? ',' : '.') }) : t('m', { v: Math.round(d) }) });
     }
     const hh = Math.floor(state.hour), mm = Math.floor((state.hour - hh) * 60);
     $('clock').textContent = String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
@@ -452,13 +462,13 @@ let benchCtx = null;      // dados para o passeio do benchmark
 let viewpoint = null;     // fim da trilha: mirante do Riffelsee
 async function boot() {
   try {
-    setStatus('Esculpindo as montanhas…', 0.02);
-    setStatus('Lendo a fotografia aérea…', 0.03);
+    setStatus(t('loadTerrain'), 0.02);
+    setStatus(t('loadAerial'), 0.03);
     const alb = await loadAlbedo(albedoJpg);
-    terrain = await generateTerrain({ heightsZ, rgb: alb.rgb }, (p) => setStatus('Esculpindo as montanhas…', 0.1 + p * 0.7), () => new Promise((r) => setTimeout(r, 0)));
+    terrain = await generateTerrain({ heightsZ, rgb: alb.rgb }, (p) => setStatus(t('loadTerrain'), 0.1 + p * 0.7), () => new Promise((r) => setTimeout(r, 0)));
     terrain.albedo = alb.levels; terrain.rgb = alb.rgb; terrain.detail = await loadDetail(detailJpg); terrain.detailN = await loadDetail(normalJpg); terrain.foliage = await makeFoliage(twigsJpg, fernPng, leavesJpg, { clumps: grassClumpsJpg, blades: grassBladesJpg });
-    setStatus('Preparando a GPU…', 0.85);
-    setStatus('Plantando a floresta…', 0.82);
+    setStatus(t('loadGpu'), 0.85);
+    setStatus(t('loadForest'), 0.82);
     await new Promise((r) => setTimeout(r, 0));
     const lm = placeLandmarks(terrain.data, terrain.trail);
     const forest = placeForest(terrain.data, lm.exclusions, terrain.rgb);
@@ -471,8 +481,8 @@ async function boot() {
     const sg = lm.signs.data(), last = (lm.signs.n - 1) * 8;
     benchCtx = { trail: terrain.trail, heightAt: (x, z) => heightAt(terrain.data, x, z), waterLevel: WATER_LEVEL, lake: LAKE, viewpoint,
       signs: Array.from({ length: lm.signs.n }, (_, i) => ({ x: sg[i * 8], z: sg[i * 8 + 2] })), landmark: { x: sg[last], z: sg[last + 2] } };
-    milestones.push({ x: LAKE.x, z: LAKE.z, r: 140, msg: 'Riffelsee à vista — siga o caminho até o mirante', done: false },
-      { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd], r: 22, msg: 'Riffelsee, 2757 m — sente-se e contemple o Matterhorn refletido', done: false });
+    milestones.push({ x: LAKE.x, z: LAKE.z, r: 140, msg: t('msgLake'), done: false },
+      { x: terrain.trail.x[kEnd], z: terrain.trail.z[kEnd], r: 22, msg: t('msgViewpoint'), done: false });
     const bellSpots = lm.chaletSpots.length ? lm.chaletSpots : [{ x: terrain.trail.x[200], z: terrain.trail.z[200] }];
     herd = new Herd(terrain.data, bellSpots, 5);
     birds = new Birds(terrain.data, 6);
@@ -506,19 +516,19 @@ async function boot() {
       { name: 'fences', lods: [M.fencePostMesh()], instances: lm.fences.data(), dist: [9e9, 9e9, 9e9], radius: 2 },
       { name: 'marmots', lods: [M.marmotMesh()], instances: lm.marmots.data(), dist: [9e9, 9e9, 9e9], radius: 0.6 },
     ];
-    setStatus('Preparando a GPU…', 0.9);
+    setStatus(t('loadGpu'), 0.9);
     const made = await createRenderer(models, terrain);
     renderer = made.r;
     $('mode').textContent = renderer.backend === 'webgl2'
-      ? 'Modo: WebGL2 (compatível)' + (made.why ? ' — WebGPU indisponível: ' + made.why : '')
-      : 'Modo: WebGPU';
+      ? t('modeGl') + (made.why ? t('modeGlWhy', { why: made.why }) : '')
+      : t('modeGpu');
     ground = { height: (x, z) => heightAt(terrain.data, x, z), normalY: (x, z) => normalYAt(terrain.data, x, z), waterDepth: (x, z) => waterDepthAt(terrain.data, x, z) };
     const tr = terrain.trail, dx = tr.x[12] - tr.x[0], dz = tr.z[12] - tr.z[0];
     walker = createWalker(ground, tr.x[0], tr.z[0], Math.atan2(-dx, -dz));
     walker.pitch = 0.02;
     applyPose();
     for (let i = 0; i < 30; i++) updateWalker(walker, 1 / 60, 0, 0, false);
-    setStatus('Pronto.', 1);
+    setStatus(t('ready'), 1);
     $('hud').classList.add('on');
     if (state.perf) $('perf').style.display = 'block';
     requestAnimationFrame(frame);
@@ -527,7 +537,7 @@ async function boot() {
       $('card').classList.add('hide');
     } else {
       $('barWrap').hidden = true; $('go').hidden = false; $('bench').hidden = false; $('bench3').hidden = false; $('keys').hidden = false;
-      setStatus(touchMode ? 'Toque para entrar na trilha.' : 'Clique para entrar na trilha.');
+      setStatus(t(touchMode ? 'tapToEnter' : 'clickToEnter'));
     }
     window.__walk = { audio,
       ready: true, free, backend: renderer.backend, renderer, walker, state, weather, cam,

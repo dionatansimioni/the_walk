@@ -1,45 +1,52 @@
-# Arquitetura
+# Architecture
 
-## Visão geral
-- `src/main.js` — carregamento, laço de quadro, entrada, HUD, atalhos de depuração (`?goto=`, `?pose=`).
-- **Mundo real** — `src/terrain.js`/`world.js`: relevo swissALTI3D (9216 m, 3 m/texel), imagem aérea swissIMAGE (`assets/world/`), lago Riffelsee, trilha e floresta derivadas dos dados. `tools/build_world.py` gera os arquivos.
-- **Objetos** — `props.js` (posicionamento determinístico), `trees.js`/`mesh.js`/`forestfloor.js` (malhas procedurais), `imported.js` (malhas CC0 reduzidas em `assets/models/*.bin`).
-- **Texturas** — `assets/tex/`: detalhe (ambientCG, 6 camadas), normais, ramilhetes e folhas fotográficas; `foliagetex.js` compõe os cartões de folhagem no carregamento.
-- **Áudio** — `audio.js`: gravações CC0 em Opus (`assets/audio/`) com fallback sintético.
+[English](ARCHITECTURE.md) · [Português](ARCHITECTURE.pt-BR.md)
 
-## Dois backends, uma aparência
+## Overview
+- `src/main.js` — loading, frame loop, input, HUD, debug shortcuts (`?goto=`, `?pose=`).
+- **Real world** — `src/terrain.js`/`world.js`: swissALTI3D terrain (9216 m, 3 m/texel), swissIMAGE aerial photo (`assets/world/`), the Riffelsee, and the trail and forest density derived from the data. `tools/build_world.py` generates the files.
+- **Objects** — `props.js` (deterministic placement), `trees.js`/`mesh.js`/`forestfloor.js` (procedural meshes), `imported.js` (decimated CC0 and Blender meshes in `assets/models/*.bin`).
+- **Textures** — `assets/tex/`: detail (ambientCG, 6 layers), normals, photographic twigs and leaves; `foliagetex.js` composes the foliage cards at load time.
+- **Audio** — `audio.js`: CC0 Opus recordings (`assets/audio/`) with a synthetic fallback.
+- **Touch controls** — `touch.js` (pure joystick/look maths + DOM controls); **i18n** — `i18n.js`.
+
+## Two backends, one look
 | | WebGPU (`gpu.js`, `shaders/*.wgsl`) | WebGL2 (`gl.js`, `glsl.js`) |
 |---|---|---|
-| Culling/instâncias | compute na GPU | CPU |
-| Grama | compute por quadro | `grassgen.js` na CPU |
-| Sombras | 2 cascatas (4096², 3072²) | 2 cascatas (2048²), PCF por hardware |
-| Folhagem | alpha-to-coverage (MSAA) | idem (`SAMPLE_ALPHA_TO_COVERAGE`) |
-| Globals | UBO de 136 floats (mesmo layout) | idem |
+| Culling/instances | GPU compute | CPU |
+| Grass | per-frame compute | `grassgen.js` on the CPU |
+| Shadows | 2 cascades (4096², 3072²) | 2 cascades (2048²), hardware PCF |
+| Foliage | alpha-to-coverage (MSAA) | same (`SAMPLE_ALPHA_TO_COVERAGE`) |
+| Globals | 136-float UBO (same layout) | same |
+| MSAA | 1 or 4 samples only | 1, 2 or 4 |
 
-Qualquer mudança visual deve ser feita **nos dois** (shaders WGSL e strings GLSL em `glsl.js`).
+Every visual change must be made in **both** (WGSL shaders and the GLSL strings in `glsl.js`). In `automatic` mode the page reloads in WebGL2 if WebGPU reports validation errors in its first seconds.
 
-### Formato de vértice (12 floats)
-posição(3), normal(3), cor(3), `sway`(1), uv(2). `sway = 10·classe + balanço`; classes: 0 nenhuma, 1 madeira, 2 pedra, 3 casca, 4 folhagem (uv = 2·camada + u, v). Os shaders amostram o atlas de detalhe conforme a classe (triplanar) e o atlas de folhagem para a classe 4.
+### Vertex format (12 floats)
+position(3), normal(3), colour(3), `sway`(1), uv(2). `sway = 10·class + sway`; classes: 0 none, 1 wood, 2 stone, 3 bark, 4 foliage (uv = 2·layer + u, v). Shaders sample the detail atlas by class (triplanar) and the foliage atlas for class 4.
 
-### Iluminação
-Sol + ambiente de céu/solo (reflexo quente do solo na sombra), sombras em cascata (`shadow.js`), névoa analítica com **feixes de luz** marchados na cascata próxima (`shafts`), ACES + bloom + vinheta + curva em S + grão em `post.wgsl`. **Oclusão ambiente em tela** (`ssao` no pós): usa só a profundidade resolvida (WebGPU: textura de profundidade MSAA; WebGL2: blit para textura), 6 pares de amostras opostas medem a concavidade local `2z − z₁ − z₂`; o raio em pixels vem de `G.lake.w` (px por unidade a 1 m) e o near de `G.shadowInfo.w`. **Sombras de nuvens**: `cloudShadow` em `shadow.wgsl`/`glsl.js` modula `sunShadow` com ruído que deriva com o vento (força pela cobertura de nuvens). Sem TAA (o MSAA 4x cobre o serrilhado).
+### Lighting
+Sun + sky/ground ambient (warm ground bounce in shadow), cascaded shadows (`shadow.js`), analytic fog with ray-marched **light shafts** in the near cascade (`shafts`), ACES + bloom + vignette + S-curve + grain in `post.wgsl`.
+**Screen-space ambient occlusion** (`ssao` in post): uses only the resolved depth (WebGPU: multisampled depth texture; WebGL2: blit to a texture); 6 pairs of opposite samples measure local concavity `2z − z₁ − z₂`; the pixel radius comes from `G.lake.w` (pixels per unit at 1 m) and the near plane from `G.shadowInfo.w`.
+**Cloud shadows**: `cloudShadow` in `shadow.wgsl`/`glsl.js` modulates `sunShadow` with noise drifting with the wind (strength from cloud cover). No TAA (4x MSAA covers aliasing).
 
-## Ativar WebGPU no Linux
-Chrome/Chromium: `chrome://flags/#enable-unsafe-webgpu` e `#enable-vulkan` (ou `--enable-unsafe-webgpu --enable-features=Vulkan`), reinicie. Sem WebGPU, o jogo usa WebGL2 automaticamente.
+## Enabling WebGPU on Linux
+Chrome/Chromium: `chrome://flags/#enable-unsafe-webgpu` and `#enable-vulkan` (or `--enable-unsafe-webgpu --enable-features=Vulkan`), then restart. Without WebGPU the game uses WebGL2 automatically.
 
-## Pipeline de assets externos
-1. `node tools/fetch-polyhaven.mjs <id>` / `tools/fetch-commons-audio.mjs` → `data/` (ignorado pelo git; só baixa CC0).
-2. `node tools/import-ph.mjs <id> <nome> <tris por LOD>` reduz a malha (meshoptimizer) para `assets/models/`.
-3. `tools/make-audio.sh` recorta, faz loops sem emenda e codifica em Opus.
-4. Registrar a origem em `CREDITS.md` e `assets/tex/LICENSE.txt`.
+## External asset pipeline
+1. `node tools/fetch-polyhaven.mjs <id>` / `tools/fetch-commons-audio.mjs` → `data/` (git-ignored; CC0 only).
+2. `node tools/import-ph.mjs <id> <name> <tris per LOD>` decimates the mesh (meshoptimizer) into `assets/models/`.
+3. `tools/make-audio.sh` trims, makes seamless loops and encodes to Opus.
+4. Record the origin in `CREDITS.md` and `assets/tex/LICENSE.txt`.
 
-## Testes
-`npm test` (Node, 75 testes: malhas, terreno, props, sombras, áudio, modelos importados), `npm run test:gpu` e `npm run test:audio` (Chromium).
-
-## Fluxo de objetos modelados no Blender
-
-`tools/blender/*.py` (headless, Cycles/OptiX) → `data/blender/*.glb` (não versionado) → `node tools/import-glb.mjs <glb> <nome> <tris-LOD0,LOD1>` → `assets/models/<nome>.bin` (formato com cor de vértice, AO assada) → `parseModel`/`toGameMesh` em `src/main.js` (`blenderModel`). Hoje: banco, placa de trilha e pedras soltas (3 variantes). Para um objeto novo: reutilize `tools/blender/common.py` (`plank`, `rock`, `join`, `bake_ao`, `export`).
+## Blender objects
+`tools/blender/*.py` (headless, Cycles/OptiX) → `data/blender/*.glb` (not versioned) → `node tools/import-glb.mjs <glb> <name> <tris-LOD0,LOD1>` → `assets/models/<name>.bin` (vertex-colour format, baked AO) → `parseModel`/`toGameMesh` in `src/main.js` (`blenderModel`). Today: bench, trail sign and loose rocks (3 variants). For a new object reuse `tools/blender/common.py` (`plank`, `rock`, `join`, `bake_ao`, `export`).
 
 ## Benchmark
+`src/benchmark.js` (pure logic, tested in `tests/benchmark.test.mjs`): `buildShots(ctx)` defines 6 shots as `pose(u)` functions over the real trail and landmarks (camera always above ground); `sampleTour(shots, t)` returns pose, time of day and fade; `computeStats` computes average/min/max FPS (max = mean of the fastest 1 %), 1 % lows and the score. `src/benchui.js` draws the result and graph. In `main.js`, `startBench/benchTick/endBench` take over the camera, fix weather and time, disable dynamic resolution and record each frame time (rAF) after a preload that visits every scene. Debug parameters: `benchspeed=N` (speeds up; result flagged "unofficial"), `benchat=s` (start at second s). `tools/bench-test.mjs` runs on both backends.
 
-`src/benchmark.js` (lógica pura, testada em `tests/benchmark.test.mjs`): `buildShots(ctx)` define 6 planos como funções `pose(u)` da trilha/marcos reais (câmera sempre acima do chão); `sampleTour(shots, t)` devolve pose, hora do dia e fade; `computeStats` calcula FPS médio/mín./máx. (média do 1% mais rápido)/1% piores e a pontuação. `src/benchui.js` desenha resultado e gráfico. Em `main.js`, `startBench/benchTick/endBench` assumem a câmera, fixam clima e hora, desligam a resolução dinâmica e gravam o tempo de cada quadro (rAF) após 4 s de pré-carga. Parâmetros de depuração: `benchspeed=N` (acelera; resultado marcado "não oficial"), `benchat=s` (começa no instante s). `tools/bench-test.mjs` roda nos dois backends.
+## Languages
+`src/i18n.js`: `en`/`pt` dictionaries, `t(key, vars)`, `applyLang()` for static HTML (`data-i18n*`). Language: `?lang=` > `walk.lang` (localStorage) > browser language. `tests/i18n.test.mjs` guarantees identical keys and `{var}` placeholders in both languages. To add a language, add an object to `STR` with the same keys. Shot names and score tiers are keys (`shotN`, `tiers`), so `benchmark.js` stays language-free.
+
+## Tests
+`npm test` (Node, 90+ tests: meshes, terrain, props, shadows, audio, imported models, touch, benchmark, i18n), `npm run test:gpu`, `npm run test:bench`, `npm run test:touch` and `npm run test:audio` (Chromium).

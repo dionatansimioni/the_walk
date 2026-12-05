@@ -1,59 +1,58 @@
 # The Walk
 
-Simulação de caminhada contemplativa por uma trilha real nos Alpes suíços (Zermatt, rumo ao Riffelsee, com o Matterhorn ao fundo).
-Um único `index.html` autocontido (≈ 23 MB, gzip ≈ 17 MB), **WebGPU** com **fallback WebGL2** de aparência equivalente, sem engines nem dependências em tempo de execução.
+🇬🇧 English · 🇧🇷 [Português](README.pt-BR.md)
 
-## Como jogar
+A contemplative walking simulation along a real trail in the Swiss Alps (Zermatt, towards the Riffelsee, with the Matterhorn in the background).
+A single self-contained `index.html` (≈ 25 MB, gzip ≈ 17 MB), **WebGPU** with an equivalent-looking **WebGL2 fallback**, no engines and no runtime dependencies. Terrain and aerial imagery are real swisstopo open data.
 
-Abra `dist/index.html` em um navegador moderno (gere com `npm run build`) e clique em **Começar a caminhada**.
+## How to play
 
-| Tecla | Ação |
+Open `dist/index.html` in a modern browser (build it with `npm run build`) and click **Start walking**.
+
+| Key | Action |
 | --- | --- |
-| `W A S D` / `Shift` | caminhar / passo mais rápido |
-| Mouse | olhar em volta |
-| `[` `]` / `P` | hora do dia / pausa |
-| `C` | clima: limpo, nuvens, névoa, neve |
-| `V` | câmera livre (`Q`/`E` altura, `Shift` turbo) |
-| `M` / `F` / `H` | som / desempenho / esconder HUD |
+| `W A S D` / `Shift` | walk / faster pace |
+| Mouse | look around |
+| `[` `]` / `P` | time of day / pause |
+| `C` | weather: clear, clouds, fog, snow |
+| `V` | free camera (`Q`/`E` height, `Shift` turbo); leaving it lands you where you flew |
+| `G` | jump to the Riffelsee viewpoint (distance is shown in the HUD) |
+| `M` / `F` / `H` | sound / performance / hide HUD |
 
-**No celular/tablet** os controles de toque aparecem sozinhos (ou force com `?touch=1`): joystick flutuante na metade esquerda para caminhar, arrastar na metade direita para olhar, e botões **Correr**, **Voo** (com ▲/▼ para altura), **Mirante**, **Clima** e **☰** (menu). A tela entra em tela cheia e paisagem quando possível.
+**On phones and tablets** touch controls appear automatically (or force them with `?touch=1`): a floating joystick on the left half to walk, drag on the right half to look, plus **Run**, **Fly** (with ▲/▼ for height), **Lake**, **Weather** and **☰** (menu, which also has time-of-day and pause). The page goes fullscreen/landscape when the browser allows it.
 
-Na tela inicial há a escolha **Gráficos**: Automático, WebGPU ou WebGL2.
-Se o seu Chrome/Firefox/Vivaldi não tiver WebGPU, o modo Automático usa WebGL2 (veja `docs/ARCHITECTURE.md` para ativar WebGPU no Linux).
+The language (English/Português) follows the browser and can be changed on the start screen (or with `?lang=en|pt`). The start screen also lets you choose **Graphics**: Automatic, WebGPU or WebGL2. If your browser has no WebGPU, Automatic mode uses WebGL2 (see `docs/ARCHITECTURE.md` to enable WebGPU on Linux).
 
 ## Benchmark
 
-Na tela inicial, **Benchmark** executa um passeio cinematográfico fixo (≈ 96 s, 6 cenas: floresta, prados floridos, sinalização, sobrevoo do vale, mirante e o Riffelsee com o Matterhorn) e mostra uma **pontuação** no final.
-Abra direto com `?bench=1` (e `?gfx=gpu|gl`). A resolução interna é escolhida na tela inicial (720p, 1080p padrão, 1440p ou nativa).
+**Benchmark** on the start screen runs a fixed cinematic tour (≈ 96 s, 6 scenes: spruce forest, flowering meadows, trail signs, valley flyover, viewpoint, and the Riffelsee with the Matterhorn) and shows a **score** at the end. Open it directly with `?bench=1` (and `?gfx=gpu|gl`). The internal resolution is chosen on the start screen (720p, 1080p default, 1440p or native).
 
-- Condições fixas e determinísticas: câmera, hora do dia (10:30 → 17:30), clima e animações dependem só do tempo do passeio; resolução dinâmica desligada; 4 s de pré-carga não contam.
-- **Pontuação = 100 × (0,7 × FPS médio + 0,3 × FPS dos 1% piores quadros)**. Notas: Básico < 1500 ≤ Médio < 3000 ≤ Bom < 4500 ≤ Alto < 6000 ≤ Excelente.
-- O navegador limita a taxa à da tela (60 Hz → ≈ 6000 pontos no máximo; 120 Hz → ≈ 12000). Compare resultados com a mesma taxa de atualização, resolução e backend.
-- O resultado mostra FPS médio/mín./máx., 1% piores, tempo de quadro, GPU (quando o navegador mede), FPS por cena e um gráfico; dá para **copiar** o texto ou **baixar o JSON**. O melhor resultado fica salvo no navegador.
-- Versão do teste: `BENCH_VERSION` em `src/benchmark.js` (muda se o passeio ou a fórmula mudarem; só compare a mesma versão).
+- Fixed, deterministic conditions: camera, time of day (10:30 → 17:30), weather and animations depend only on the tour time; dynamic resolution is off; the preload (a quick visit to every scene) is not scored. **Benchmark ×3** runs three times and uses the median.
+- **Score = 100 × (0.7 × average FPS + 0.3 × FPS of the worst 1 % of frames)**. Tiers: Basic < 1500 ≤ Medium < 3000 ≤ Good < 4500 ≤ High < 6000 ≤ Excellent.
+- Browsers cap the frame rate at the display refresh rate (60 Hz → about 6000 points at most; 120 Hz → about 12000). Only compare results with the same refresh rate, resolution and backend. Run-to-run variation is around 5 %.
+- The result shows average/min/max FPS, 1 % lows, frame time, GPU time (when the browser can measure it), FPS per scene and a graph; you can **copy** the text or **download** the JSON. The best result is kept in the browser.
+- Test version: `BENCH_VERSION` in `src/benchmark.js` (it changes whenever the tour or the formula changes; only compare the same version).
 
-## Desenvolvimento
+## Development
 
 ```bash
 npm install
-npm test            # testes unitários (Node)
-npm run build       # gera dist/index.html
-npm run test:gpu    # fumaça nos dois backends (Chromium headless)
-npm run test:bench  # executa o benchmark acelerado nos dois backends
-npm run test:touch  # controles de toque (joystick, olhar, botões)
-npm run test:audio  # decodificação e reprodução das gravações
-node tools/shot.mjs nome "?gfx=gpu&nostart=1&fixed=1&trail=300,0,3&t=11" 1600 900   # captura (usa dist/)
-npm run serve       # serve dist/ por HTTPS na rede local (:9443)
+npm test            # unit tests (Node)
+npm run build       # builds dist/index.html
+npm run test:gpu    # smoke test on both backends (headless Chromium)
+npm run test:bench  # runs the benchmark (sped up) on both backends
+npm run test:touch  # touch controls (joystick, look, buttons)
+npm run test:audio  # decoding and playback of the recordings
+node tools/shot.mjs name "?gfx=gpu&nostart=1&fixed=1&t=11" 1600 900   # screenshot (uses dist/)
+npm run serve       # serves dist/ over HTTPS on the local network (:9443)
 ```
 
-Parâmetros de URL úteis: `gfx=gpu|gl`, `pose=x,z,yaw,pitch`, `trail=i,yaw,pitch`, `t=hora`, `goto=logs|stumps|boulders0|ferns0|…,n,distância`, `nostart=1`, `fixed=1`.
+Useful URL parameters: `gfx=gpu|gl`, `lang=en|pt`, `touch=1`, `pose=x,z,yaw,pitch`, `trail=i,yaw,pitch`, `t=hour`, `goto=logs|stumps|boulders0|ferns0|…,n,distance`, `nostart=1`, `fixed=1`, `bench=1|3`.
 
-## Dados e licenças
+Architecture notes: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Source code comments are mostly in Portuguese; UI text is fully translated (`src/i18n.js`).
 
-- Relevo e imagem aérea reais © **swisstopo** (swissALTI3D e swissIMAGE, dados abertos).
-- Texturas **ambientCG**, modelos e texturas **Poly Haven**, gravações da **Wikimedia Commons**: todos **CC0**.
-- Lista completa e origem de cada arquivo em [`CREDITS.md`](CREDITS.md). Só entram assets CC0/domínio público.
+## Data and licences
 
-## Estrutura
-
-Veja [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- Real terrain and aerial imagery © **swisstopo** (swissALTI3D and swissIMAGE, open data).
+- Textures from **ambientCG**, models and textures from **Poly Haven**, recordings from **Wikimedia Commons**: all **CC0**. Models made in Blender are the project's own work.
+- Full list and the origin of every file in [`CREDITS.md`](CREDITS.md). Only CC0 / public-domain assets are used.

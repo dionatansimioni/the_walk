@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>The Walk — Trilha nos Alpes</title>
-<meta name="description" content="Caminhada contemplativa por uma trilha nos Alpes suíços, com relevo real de Zermatt/Matterhorn (swisstopo), WebGPU e modo WebGL2 de compatibilidade.">
+<meta name="description" content="Contemplative walking simulation along a trail in the Swiss Alps, with real Zermatt/Matterhorn terrain (swisstopo), WebGPU and a WebGL2 compatibility mode.">
 <style>
   :root { color-scheme: dark; --fg: #f3efe6; --dim: rgba(243,239,230,.62); --accent: #ffd9a0; }
   * { box-sizing: border-box; }
@@ -27,7 +27,7 @@
   .keys > span { min-width: 0; overflow-wrap: anywhere; } kbd { white-space: nowrap; justify-self: start; }
   kbd { font: 600 12px ui-monospace, monospace; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); border-bottom-width: 2px; padding: 1px 7px; border-radius: 6px; color: var(--fg); }
   .gfx { margin-top: 22px; color: var(--dim); font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px 6px; justify-content: center; align-items: center; }
-  .gfx .mode { flex-basis: 100%; }
+  .gfx .mode { flex-basis: 100%; } .gfx .grp { display: inline-flex; align-items: center; gap: 8px; margin: 4px 8px; white-space: nowrap; }
   .gfx select { font: inherit; color: var(--fg); background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); border-radius: 8px; padding: 4px 10px; margin-left: 8px; }
   .gfx select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .gfx option { color: #111; }
@@ -83,48 +83,39 @@
 </style>
 </head>
 <body>
-<canvas id="c" tabindex="0" aria-label="Cena 3D da trilha nos Alpes"></canvas>
+<canvas id="c" tabindex="0" data-i18n-aria="canvasLabel" aria-label="3D scene of the trail in the Alps"></canvas>
 <div id="hud" aria-live="off"><b id="alt">—</b> <span>m</span> &nbsp; <span id="hdg">N</span> &nbsp; <span id="clock">--:--</span> &nbsp; <span id="dest"></span></div>
 <div id="perf"></div>
-<div id="bov" aria-live="off"><div class="bar-t"></div><div class="bar-b"></div><div class="ttl"><small id="bsub">Benchmark</small><b id="bttl"></b></div><div class="live" id="blive"></div><div class="prog" id="bprog"></div><div class="fade" id="bfade"></div><button class="cancel" id="bcancel">Cancelar (Esc)</button></div>
+<div id="bov" aria-live="off"><div class="bar-t"></div><div class="bar-b"></div><div class="ttl"><small id="bsub">Benchmark</small><b id="bttl"></b></div><div class="live" id="blive"></div><div class="prog" id="bprog"></div><div class="fade" id="bfade"></div><button class="cancel" id="bcancel" data-i18n="bCancel">Cancel (Esc)</button></div>
 <div class="card hide" id="bres"><div class="panel">
-  <h1>Resultado</h1><p class="sub" id="bver"></p>
+  <h1 data-i18n="bResult">Result</h1><p class="sub" id="bver"></p>
   <div class="score" id="bscore">0</div><div class="tier" id="btier"></div>
   <div class="grid" id="bgrid"></div>
-  <canvas id="bgraph" width="640" height="120" aria-label="Gráfico de FPS ao longo do passeio"></canvas>
+  <canvas id="bgraph" width="640" height="120" data-i18n-aria="bGraphLabel" aria-label="FPS over the tour"></canvas>
   <p class="meta" id="bmeta"></p>
-  <div class="row actions"><button id="bagain">Executar de novo</button><button class="sec" id="bcopy">Copiar resultado</button><button class="sec" id="bjson">Baixar JSON</button><button class="sec" id="bback">Voltar</button></div>
+  <div class="row actions"><button id="bagain" data-i18n="bAgain">Run again</button><button class="sec" id="bcopy" data-i18n="bCopy">Copy result</button><button class="sec" id="bjson" data-i18n="bJson">Download JSON</button><button class="sec" id="bback" data-i18n="bBack">Back</button></div>
 </div></div>
 <div id="toast" role="status"></div>
 <div class="card" id="card">
   <div class="panel">
     <h1>The Walk</h1>
-    <p class="sub">Uma trilha nos Alpes suíços</p>
+    <p class="sub" data-i18n="sub">A walk along a trail in the Swiss Alps</p>
     <div class="bar" id="barWrap"><i id="bar"></i></div>
-    <p class="sub" id="status">Preparando…</p>
-    <div class="actions"><button id="go" hidden>Começar a caminhada</button><button id="bench" class="sec" hidden>Benchmark</button><button id="bench3" class="sec" hidden title="Três execuções seguidas; vale a mediana">Benchmark ×3</button></div>
-    <div class="keys" id="keys" hidden>
-      <kbd>W A S D</kbd><span>caminhar</span>
-      <kbd>Shift</kbd><span>passo mais rápido</span>
-      <kbd>Mouse</kbd><span>olhar em volta</span>
-      <kbd>[ &nbsp;]</kbd><span>hora do dia &nbsp;(<kbd>P</kbd> pausa/retoma)</span>
-      <kbd>C</kbd><span>clima: limpo / nuvens / névoa / neve</span>
-      <kbd>V</kbd><span>câmera livre (voo): <kbd>Q</kbd>/<kbd>E</kbd> altura, <kbd>Shift</kbd> turbo, roda do mouse = velocidade; ao sair (<kbd>V</kbd>) você pousa onde voou</span>
-      <kbd>G</kbd><span>ir direto ao mirante do lago (a distância até ele aparece no canto da tela)</span>
-      <kbd>B</kbd><span>alterna: sair do voo pousando onde voou / voltando ao ponto de onde saiu</span>
-      <kbd>M</kbd><span>som &nbsp;(<kbd>F</kbd> desempenho, <kbd>H</kbd> esconder HUD)</span>
-    </div>
-    <div class="gfx"><label for="gfx">Gráficos</label>
+    <p class="sub" id="status">…</p>
+    <div class="actions"><button id="go" hidden data-i18n="go">Start walking</button><button id="bench" class="sec" hidden data-i18n="bench">Benchmark</button><button id="bench3" class="sec" hidden data-i18n="bench3" data-i18n-title="bench3Title">Benchmark ×3</button></div>
+    <div class="keys" id="keys" hidden data-i18n-html="keysDesktop"></div>
+    <div class="gfx"><label for="gfx" data-i18n="graphics">Graphics</label>
       <select id="gfx">
-        <option value="auto">Automático</option>
-        <option value="gpu">WebGPU (melhor qualidade)</option>
-        <option value="gl">WebGL2 (compatível)</option>
+        <option value="auto" data-i18n="gfxAuto">Automatic</option>
+        <option value="gpu" data-i18n="gfxGpu">WebGPU (best quality)</option>
+        <option value="gl" data-i18n="gfxGl">WebGL2 (compatible)</option>
       </select>
       <div class="mode" id="mode"></div>
-      <label for="bpre" style="margin-left:0">Benchmark</label>
-      <select id="bpre"><option value="720">720p</option><option value="1080" selected>1080p (padrão)</option><option value="1440">1440p</option><option value="0">Resolução nativa</option></select>
+      <span class="grp"><label for="lang" data-i18n="language">Language</label> <select id="lang"><option value="en">English</option><option value="pt">Português</option></select></span>
+      <span class="grp"><label for="bpre" style="margin-left:0" data-i18n="benchRes">Benchmark</label>
+      <select id="bpre"><option value="720" data-i18n="res720">720p</option><option value="1080" selected data-i18n="res1080">1080p (default)</option><option value="1440" data-i18n="res1440">1440p</option><option value="0" data-i18n="resNative">Native resolution</option></select></span>
     </div>
-    <p class="credits">Relevo e imagem aérea © swisstopo (Zermatt, Matterhorn) · texturas ambientCG, modelos e texturas Poly Haven e gravações da Wikimedia Commons, todos CC0 · detalhes em CREDITS.md</p>
+    <p class="credits" data-i18n="credits"></p>
     <div class="err" id="err" hidden></div>
   </div>
 </div>
