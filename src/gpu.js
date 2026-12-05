@@ -136,7 +136,7 @@ export class Renderer {
     this.canvas = canvas; this.device = device; this.adapter = adapter; this.opts = opts;
     this.off = new Set((opts.off || '').split(',').filter(Boolean));   // depuração: ?off=grass,trees,water,sky,terrain,post
     this.terrainData = terrainData;
-    this.msaa = opts.msaa ?? 4;
+    this.msaa = (opts.msaa ?? 4) > 1 ? 4 : 1;   // WebGPU só aceita 1 ou 4 amostras
     this.scale = opts.scale ?? 1;
     this.errors = [];
     this.globals = new Float32Array(GLOBALS_FLOATS);

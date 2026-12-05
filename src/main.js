@@ -243,8 +243,13 @@ function steerAuto(w, dt) {
 const frameLog = new Float32Array(1 << 16), cpuLog = new Float32Array(1 << 16); let frameN = 0; let recording = false;
 let audioT = 0, last = 0, hudT = 0, adaptT = 0, avgDt = 1 / 60, perfT = 0;
 
+let healthT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  // Rede de segurança: em "Automático", se o WebGPU gerar erros de validação (driver/limites do aparelho), recarrega em WebGL2.
+  if (++healthT === 90 && renderer?.backend !== 'webgl2' && renderer?.errors?.length && gfxPref === 'auto' && !params.has('gfx')) {
+    const u = new URL(location.href); u.searchParams.set('gfx', 'gl'); location.replace(u);
+  }
   if (!renderer) return;
   const dtMs = last ? now - last : 16.7; last = now;
   const dt = Math.min(dtMs / 1000, 0.05);
