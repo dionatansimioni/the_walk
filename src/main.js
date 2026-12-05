@@ -26,8 +26,8 @@ import { createWalker, updateWalker, EYE_HEIGHT } from './walker.js';
 import { createSky, computeSky } from './atmosphere.js';
 import { Renderer } from './gpu.js';
 import { GLRenderer } from './gl.js';
-import { placeLandmarks, placeForest, placeRocks, placeTufts } from './props.js';
-import { spruceMesh, larchMesh, arollaMesh, shrubMesh, fernMesh, flowerMesh } from './trees.js';
+import { placeLandmarks, placeForest, placeRocks, placeTufts, splitVariants } from './props.js';
+import { spruceMesh, larchMesh, arollaMesh, shrubMesh, fernMesh, flowerMesh, TREE_VARIANTS } from './trees.js';
 import * as M from './mesh.js';
 import { Herd, Birds, Butterflies } from './life.js';
 import { WalkAudio } from './audio.js';
@@ -323,9 +323,10 @@ async function boot() {
       { name: 'cows', lods: [M.cowMesh(1)], instances: herd.out, dynamic: true, radius: 2 },
       { name: 'birds', lods: [M.birdMesh()], instances: birds.out, dynamic: true, radius: 6 },
       { name: 'butterflies', lods: [M.butterflyMesh()], instances: butterflies.out, dynamic: true, radius: 1 },
-      { name: 'spruce', lods: [spruceMesh(0, 1), spruceMesh(1, 1), spruceMesh(2, 1)], instances: forest.spruce.data(), dist: [180, 700, 9000], radius: 9 },
-      { name: 'larch', lods: [larchMesh(0, 1), larchMesh(1, 1), larchMesh(2, 1)], instances: forest.larch.data(), dist: [180, 700, 9000], radius: 8 },
-      { name: 'arolla', lods: [arollaMesh(0, 1), arollaMesh(1, 1), arollaMesh(2, 1)], instances: forest.arolla.data(), dist: [160, 600, 9000], radius: 6 },
+      ...[['spruce', spruceMesh, [180, 700, 9000], 9], ['larch', larchMesh, [180, 700, 9000], 8], ['arolla', arollaMesh, [160, 600, 9000], 6]].flatMap(([name, mk, dist, radius]) => {
+        const parts = splitVariants(forest[name], TREE_VARIANTS);
+        return parts.map((inst, v) => ({ name: name + v, lods: [mk(0, v + 1), mk(1, v + 1), mk(2, v + 1)], instances: inst, dist, radius }));
+      }),
       ...fernModels.map((lods, k) => ({ name: 'ferns' + k, lods, instances: forest.ferns[k].data(), dist: [30, 90, 160], radius: 1.0 })),
       ...[0, 1, 2, 3].map((k) => ({ name: 'flowers' + k, lods: [flowerMesh(0, k, 1), flowerMesh(1, k, 1)], instances: forest.flowers[k].data(), dist: [30, 90, 140], radius: 0.6 })),
       { name: 'shrubs', lods: [shrubMesh(0, 1), shrubMesh(1, 1)], instances: forest.shrubs.data(), dist: [70, 300, 380], radius: 1.6 },

@@ -65,27 +65,39 @@ function card(b, rand, ox, oy, oz, az, len, elev, droop, half, layer, tint, S, s
 /** Conífera (abeto, lariço, cembro): tronco com casca + verticilos de ramos em cartões texturizados. */
 function conifer(lod, seed, P) {
   const rand = rng(seed * 7919 + lod * 131 + P.salt), b = new MeshBuilder(), H = P.H;
+  // Caráter da árvore (igual em todos os LODs, para não "estalar" na troca): inclinação/curvatura do tronco, lado mais cheio da copa, falhas.
+  const ch = rng(seed * 977 + P.salt * 31 + 5), leanAz = ch() * 6.283, lean = H * (0.012 + 0.05 * ch() * ch()), wobAz = ch() * 6.283, wob = 0.15 + 0.5 * ch();
+  const biasAz = ch() * 6.283, bias = 0.12 + 0.4 * ch(), gap = 0.04 + 0.14 * ch(), deadLow = 0.15 + 0.5 * ch(), irreg = 0.12 + 0.28 * ch();
+  const bend = (arr) => {
+    for (let i = 0; i < arr.length; i += 12) {
+      const t = Math.min(1, Math.max(0, arr[i + 1] / H)), l = lean * t * t, w = wob * Math.sin(t * 5.2 + wobAz) * t;
+      arr[i] += Math.cos(leanAz) * l + Math.cos(wobAz) * w; arr[i + 2] += Math.sin(leanAz) * l + Math.sin(wobAz) * w;
+    }
+    return arr;
+  };
   cylinder(b, 0, 0, 0, P.trunk, 0.05, H * 0.97, lod === 0 ? 8 : 5, BARK, mul3(BARK, 0.7), 30, 30.8);
   if (lod === 2) {          // silhueta distante: dois cones escuros (a cor média da copa)
     starCone(b, 0, H * 0.14, 0, P.rMax * 0.95, H * 0.6, 7, 0.15, mul3(P.cIn, 1.0), P.cOut, 0.2, 0.8, rand, 0.2);
     starCone(b, 0, H * 0.5, 0, P.rMax * 0.6, H * 0.48, 6, 0.1, mul3(P.cIn, 1.1), P.cOut, 0.5, 1.0, rand, 0.2);
-    return b.float32();
+    return bend(b.float32());
   }
   const tiers = lod === 0 ? P.tiers : Math.ceil(P.tiers * 0.85), S = lod === 0 ? 3 : 2;
   for (let k = 0; k < tiers; k++) {
     const f = k / (tiers - 1), y = H * (P.y0 + f * P.span) + (rand() - 0.5) * 0.5;
-    const len = P.rMax * Math.pow(1 - f * 0.97, P.exp) * (0.85 + 0.3 * rand()) + 0.35;
+    const len0 = P.rMax * Math.pow(1 - f * 0.97, P.exp) * (1 - irreg * 0.5 + irreg * rand()) + 0.35;
     const n = Math.max(3, Math.round((P.perWhorl + (rand() - 0.5) * 2) * (1 - 0.4 * f) * (lod === 0 ? 1 : 0.85)));
     const az0 = rand() * 6.283;
     for (let j = 0; j < n; j++) {
-      const az = az0 + (j / n) * 6.283 + (rand() - 0.5) * 0.45, elev = P.e0 + f * P.e1 + (rand() - 0.5) * 0.25;
+      const az = az0 + (j / n) * 6.283 + (rand() - 0.5) * 0.8;
+      if (rand() < gap + deadLow * Math.pow(1 - f, 3) * 0.7) continue;          // galho ausente (falhas e base mais rala)
+      const len = len0 * (1 + bias * Math.cos(az - biasAz)) * (0.8 + 0.4 * rand()), elev = P.e0 + f * P.e1 + (rand() - 0.5) * 0.25;
       const tint = P.tint * (0.8 + 0.4 * rand()), dr = P.droop * (0.7 + 0.6 * rand());
       card(b, rand, 0, y, 0, az, len, elev, dr, len * P.half, P.layer, tint, S, 0.2 + 0.6 * f);
       card(b, rand, 0, y + 0.05, 0, az + (rand() - 0.5) * 0.2, len * 0.92, elev + 0.08, dr, len * P.half * 0.8, P.layer, tint * 0.95, S, 0.2 + 0.6 * f, true);
     }
   }
-  for (let j = 0; j < 4; j++) card(b, rand, 0, H * 0.86, 0, (j / 4) * 6.283, H * 0.13, 1.3, 0.05, 0.55, P.layer, P.tint, 2, 0.9);   // ponta
-  return b.float32();
+  for (let j = 0; j < 4; j++) card(b, rand, 0, H * 0.86, 0, (j / 4) * 6.283, H * 0.11, 1.3, 0.05, 0.32, P.layer, P.tint * 0.8, 2, 0.9);   // ponta
+  return bend(b.float32());
 }
 
 export function spruceMesh(lod, seed = 1) {
@@ -142,3 +154,6 @@ export function flowerMesh(lod, kind = 0, seed = 1) {
   }
   return b.float32();
 }
+
+/** Número de variantes de forma por espécie (cada uma é uma malha própria; as instâncias escolhem pela tinta). */
+export const TREE_VARIANTS = 6;

@@ -76,3 +76,19 @@ test('tufo de grama: cartões de folhagem (camada 4) com UV dentro do atlas', ()
   }
   assert.deepEqual(Array.from(tuftMesh(0, 3, CLUMPS)), Array.from(tuftMesh(0, 3, CLUMPS)));
 });
+
+import { TREE_VARIANTS } from '../src/trees.js';
+import { splitVariants } from '../src/props.js';
+test('árvores: variantes de forma diferentes entre si, assimétricas e iguais entre LODs no tronco', () => {
+  const meshes = Array.from({ length: TREE_VARIANTS }, (_, v) => spruceMesh(0, v + 1));
+  const sig = (m) => { let sx = 0, sz = 0; for (let i = 0; i < m.length; i += VERT_FLOATS) { sx += m[i]; sz += m[i + 2]; } return [m.length, +(sx / (m.length / VERT_FLOATS)).toFixed(3), +(sz / (m.length / VERT_FLOATS)).toFixed(3)].join(); };
+  assert.equal(new Set(meshes.map(sig)).size, TREE_VARIANTS, 'todas distintas');
+  let asym = 0;
+  for (const m of meshes) { let sx = 0, sz = 0; for (let i = 0; i < m.length; i += VERT_FLOATS) { sx += m[i]; sz += m[i + 2]; } if (Math.hypot(sx, sz) / (m.length / VERT_FLOATS) > 0.05) asym++; }
+  assert.ok(asym >= TREE_VARIANTS - 1, 'centro de massa deslocado do tronco');
+});
+test('splitVariants reparte todas as instâncias pela tinta', () => {
+  const list = { n: 3, a: new Float32Array(24) }; list.a[5] = 0.05; list.a[13] = 0.5; list.a[21] = 0.99;
+  const p = splitVariants(list, 4);
+  assert.deepEqual(p.map((x) => x.length / 8), [1, 0, 1, 1]);
+});

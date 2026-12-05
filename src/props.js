@@ -18,6 +18,16 @@ class InstList {
   data() { return this.a.subarray(0, this.n * INST_FLOATS); }
 }
 
+/** Divide uma lista de instâncias em `n` variantes de forma, escolhidas pela tinta (0..1) de cada uma. Retorna n Float32Array. */
+export function splitVariants(list, n) {
+  const parts = Array.from({ length: n }, () => []);
+  for (let i = 0; i < list.n; i++) {
+    const o = i * INST_FLOATS, v = Math.min(n - 1, Math.floor(list.a[o + 5] * n));
+    for (let k = 0; k < INST_FLOATS; k++) parts[v].push(list.a[o + k]);
+  }
+  return parts.map((a) => Float32Array.from(a));
+}
+
 /** Direção unitária da trilha no índice k (para posicionar objetos ao lado dela). */
 function trailTangent(trail, k) {
   const a = Math.max(0, k - 3), b = Math.min(trail.len - 1, k + 3);
