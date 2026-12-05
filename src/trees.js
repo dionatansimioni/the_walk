@@ -141,7 +141,7 @@ const FLOWERS = [[0.95, 0.72, 0.03], [0.30, 0.28, 0.80], [0.92, 0.91, 0.86], [0.
 function petal(b, cx, cy, cz, az, len, wid, rise, droop, cb, ct, prof = 0.85) {
   const ca = Math.cos(az), sa = Math.sin(az), N = 3, ring = [];
   for (let i = 0; i <= N; i++) {
-    const t = i / N, w = wid * Math.sin(Math.PI * Math.min(1, 0.12 + prof * t)) * (1 - 0.25 * t * t);
+    const t = i / N, w = wid * Math.sin(Math.PI * Math.min(0.96, 0.12 + prof * t)) * (1 - 0.25 * t * t);
     const r = len * t, y = cy + rise * Math.sin(t * 1.7) - droop * t * t * len;
     const col = [cb[0] + (ct[0] - cb[0]) * t, cb[1] + (ct[1] - cb[1]) * t, cb[2] + (ct[2] - cb[2]) * t];
     ring.push({ l: [cx + ca * r - sa * w, y, cz + sa * r + ca * w], r: [cx + ca * r + sa * w, y + 0.2 * w, cz + sa * r - ca * w], col });
