@@ -71,6 +71,8 @@ Architecture notes: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Source code 
 
 ## Data and licences
 
+- **Code and the project's own Blender models: MIT** (see [`LICENSE`](LICENSE)). Third-party data keeps its own licences, listed below.
+
 - Real terrain and aerial imagery © **swisstopo** (swissALTI3D and swissIMAGE, open data).
 - Textures from **ambientCG**, models and textures from **Poly Haven**, recordings from **Wikimedia Commons**: all **CC0**. Models made in Blender are the project's own work.
 - Full list and the origin of every file in [`CREDITS.md`](CREDITS.md). Only CC0 / public-domain assets are used.

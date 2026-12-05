@@ -70,6 +70,8 @@ Parâmetros de URL úteis: `gfx=gpu|gl`, `pose=x,z,yaw,pitch`, `trail=i,yaw,pitc
 
 ## Dados e licenças
 
+- **Código e modelos próprios do Blender: MIT** (veja [`LICENSE`](LICENSE)). Os dados de terceiros mantêm suas próprias licenças, listadas abaixo.
+
 - Relevo e imagem aérea reais © **swisstopo** (swissALTI3D e swissIMAGE, dados abertos).
 - Texturas **ambientCG**, modelos e texturas **Poly Haven**, gravações da **Wikimedia Commons**: todos **CC0**.
 - Lista completa e origem de cada arquivo em [`CREDITS.pt-BR.md`](CREDITS.pt-BR.md). Só entram assets CC0/domínio público.
