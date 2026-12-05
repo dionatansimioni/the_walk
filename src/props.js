@@ -95,10 +95,18 @@ export function placeLandmarks(data, trail) {
   const cx = trail.x[kEnd] + ex * 14, cz = trail.z[kEnd] + ez * 14;
   crosses.add(cx, at(cx, cz) - 0.1, cz, 1, 0, 0.5);
   exclusions.push([cx, cz, 8]);
-  for (const [off, side] of [[-26, 1], [-48, -1]]) {
-    const k = Math.max(0, kEnd + off), [tx, tz] = trailTangent(trail, k);
+  // Bancos ao longo da trilha (em 22%, 45%, 68% e 88% do caminho), à beira do caminho e de frente para o vale.
+  for (const [frac, side] of [[0.22, 1], [0.45, -1], [0.68, 1], [0.88, -1]]) {
+    const k = Math.min(kEnd - 80, Math.floor(trail.len * frac)), [tx, tz] = trailTangent(trail, k);
     const bx = trail.x[k] - tz * 3 * side, bz = trail.z[k] + tx * 3 * side;
+    if (normalYAt(data, bx, bz) < 0.85) continue;
     benches.add(bx, at(bx, bz), bz, 1, Math.atan2(tz * side, -tx * side) + Math.PI, 0.5);
+    exclusions.push([bx, bz, 3]);
+  }
+  // Mirante do lago: dois bancos de frente para a água (e para o Matterhorn refletido), um de cada lado do fim da trilha.
+  for (const side of [-1, 1]) {
+    const bx = trail.x[kEnd] + side * 3.2 * -ez - ex * 1.5, bz = trail.z[kEnd] + side * 3.2 * ex - ez * 1.5;
+    benches.add(bx, at(bx, bz), bz, 1, Math.atan2(LAKE.x - bx, LAKE.z - bz), 0.5);
     exclusions.push([bx, bz, 3]);
   }
 

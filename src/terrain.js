@@ -21,10 +21,11 @@ export const SOURCE = MAN.source;
 
 /**
  * Início: prado na borda da floresta (~2150 m), alcançável a pé até o lago (a garganta do Findelbach isola
- * Riffelalp). Fim: margem oeste do Riffelsee — ao chegar, vira-se e o Matterhorn aparece refletido.
+ * Riffelalp). Fim: mirante na margem LESTE do Riffelsee, de frente para o Matterhorn refletido na água (da margem
+ * oeste a montanha ficaria às costas de quem chega).
  */
 export const START = { x: 1727, z: 103 };
-export const TRAIL_END = { x: LAKE.x - LAKE.r - 12, z: LAKE.z - 2 };
+export const TRAIL_END = { x: LAKE.x + LAKE.r + 9, z: LAKE.z + 2 };
 
 /** Inflate (zlib) usando a API padrão de streams (navegador e Node 18+). */
 async function inflate(bytes) {
