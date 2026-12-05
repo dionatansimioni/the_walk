@@ -134,23 +134,63 @@ export function fernMesh(lod, seed = 1) {
 
 const FLOWERS = [[0.95, 0.72, 0.03], [0.30, 0.28, 0.80], [0.92, 0.91, 0.86], [0.85, 0.22, 0.45]];   // arnica, genciana, anêmona, silene
 /** Tufo de flores silvestres (variante 0..3): hastes finas com corolas de cinco pétalas. */
+/**
+ * Pétala curva: faixa de 3 segmentos que sai do centro (cx,cy,cz) na direção `az`, sobe `rise` (copa) e
+ * se alarga no meio (perfil `prof`). Cor vai da base (cb) à ponta (ct), o que dá profundidade à flor.
+ */
+function petal(b, cx, cy, cz, az, len, wid, rise, droop, cb, ct, prof = 0.85) {
+  const ca = Math.cos(az), sa = Math.sin(az), N = 3, ring = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, w = wid * Math.sin(Math.PI * Math.min(1, 0.12 + prof * t)) * (1 - 0.25 * t * t);
+    const r = len * t, y = cy + rise * Math.sin(t * 1.7) - droop * t * t * len;
+    const col = [cb[0] + (ct[0] - cb[0]) * t, cb[1] + (ct[1] - cb[1]) * t, cb[2] + (ct[2] - cb[2]) * t];
+    ring.push({ l: [cx + ca * r - sa * w, y, cz + sa * r + ca * w], r: [cx + ca * r + sa * w, y + 0.2 * w, cz + sa * r - ca * w], col });
+  }
+  for (let i = 0; i < N; i++) {
+    const p = ring[i], q = ring[i + 1];
+    b.tri(p.l, p.r, q.r, p.col, p.col, q.col, 0.95, 0.95, 0.95);
+    b.tri(p.l, q.r, q.l, p.col, q.col, q.col, 0.95, 0.95, 0.95);
+  }
+}
+
+/**
+ * Touceira de flores silvestres: caule curvo, folhas lanceoladas e corola com pétalas de forma própria por espécie
+ * (0 botão-de-ouro de 5 pétalas arredondadas, 1 genciana em funil, 2 margarida com muitas pétalas finas, 3 silene rosada).
+ */
 export function flowerMesh(lod, kind = 0, seed = 1) {
-  const rand = rng(seed * 6007 + kind * 31 + 1), b = new MeshBuilder(), n = lod === 0 ? 8 : 4, C = FLOWERS[kind];
-  const STEM = [0.03, 0.08, 0.02];
+  const rand = rng(seed * 6007 + kind * 31 + 1), b = new MeshBuilder(), n = lod === 0 ? 7 : 3, C = FLOWERS[kind];
+  const STEM = [0.035, 0.085, 0.022], LEAF = [0.05, 0.12, 0.03];
   for (let i = 0; i < n; i++) {
-    const a = rand() * 6.283, d = 0.05 + 0.22 * rand(), x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.28 + 0.3 * rand();
-    cylinder(b, x, 0, z, 0.006, 0.004, h, 3, STEM, STEM, 0, 0.9);
-    for (let k = 0; k < 3; k++) { const la = rand() * 6.283; frond(b, rand, x, h * 0.2, z, la, 0.14, 0.7, 0.4, 0.035, STEM, [0.06, 0.13, 0.03], 2, 0.3); }
-    const r = 0.035 + 0.02 * rand(), tilt = (rand() - 0.5) * 0.5, cx = x + tilt * 0.1, cz = z;
-    const col = [C[0] * (0.85 + 0.3 * rand()), C[1] * (0.85 + 0.3 * rand()), C[2] * (0.85 + 0.3 * rand())];
-    const P = 5, apex = [cx, h + 0.012, cz];
-    for (let p = 0; p < P; p++) {
-      const a0 = (p / P) * 6.283, a1 = ((p + 1) / P) * 6.283, am = (a0 + a1) / 2;
-      b.tri(apex, [cx + Math.cos(a0) * r * 0.55, h, cz + Math.sin(a0) * r * 0.55], [cx + Math.cos(am) * r, h + 0.004, cz + Math.sin(am) * r], col, col, col, 0.95, 0.95, 0.95);
-      b.tri(apex, [cx + Math.cos(am) * r, h + 0.004, cz + Math.sin(am) * r], [cx + Math.cos(a1) * r * 0.55, h, cz + Math.sin(a1) * r * 0.55], col, col, col, 0.95, 0.95, 0.95);
+    const a = rand() * 6.283, d = 0.04 + 0.26 * rand(), x = Math.cos(a) * d, z = Math.sin(a) * d, h = 0.2 + 0.34 * rand();
+    const lean = (rand() - 0.5) * 0.12, la = rand() * 6.283;
+    // caule em dois segmentos com curvatura
+    const mx = x + Math.cos(la) * lean * 0.4, mz = z + Math.sin(la) * lean * 0.4, tx = x + Math.cos(la) * lean, tz = z + Math.sin(la) * lean;
+    cylinder(b, x, 0, z, 0.0055, 0.0045, h * 0.5, 3, STEM, STEM, 0, 0.5);
+    cylinder(b, mx, h * 0.5, mz, 0.0045, 0.0035, h * 0.5, 3, STEM, STEM, 0.5, 0.95);
+    if (lod === 0) {
+      for (let k = 0; k < 2; k++) { const fa = rand() * 6.283; frond(b, rand, x, h * 0.12, z, fa, 0.13, 0.5, 0.35, 0.03, STEM, LEAF, 2, 0.3); }
     }
-    const eye = [0.9, 0.7, 0.05];
-    b.tri([cx - r * 0.2, h + 0.014, cz], [cx + r * 0.2, h + 0.014, cz - r * 0.15], [cx + r * 0.2, h + 0.014, cz + r * 0.15], eye, eye, eye, 0.95, 0.95, 0.95);
+    const tone = 0.82 + 0.36 * rand(), col = [C[0] * tone, C[1] * tone, C[2] * (0.9 + 0.2 * rand())];
+    const cx = tx, cz = tz, cy = h, ro = rand() * 6.283, size = 0.7 + 0.6 * rand();
+    const pale = [Math.min(1, col[0] * 0.55 + 0.45), Math.min(1, col[1] * 0.55 + 0.45), Math.min(1, col[2] * 0.55 + 0.45)];
+    const deep = [col[0] * 0.7, col[1] * 0.7, col[2] * 0.8];
+    if (kind === 0) {                       // botão-de-ouro: 5 pétalas largas, amarelo brilhante
+      const r = 0.03 * size;
+      for (let p = 0; p < 5; p++) petal(b, cx, cy, cz, ro + p * 1.2566 + (rand() - 0.5) * 0.15, r, r * 0.62, 0.012, 0.0, [col[0] * 0.8, col[1] * 0.75, col[2]], col, 0.95);
+      const m = [0.55, 0.42, 0.04]; b.tri([cx - r * 0.2, cy + 0.01, cz], [cx + r * 0.2, cy + 0.01, cz - r * 0.15], [cx + r * 0.2, cy + 0.01, cz + r * 0.15], m, m, m, 0.95, 0.95, 0.95);
+    } else if (kind === 1) {                // genciana: corola em funil, pétalas azuis intensas com garganta clara
+      const r = 0.034 * size;
+      for (let p = 0; p < 5; p++) petal(b, cx, cy - 0.006, cz, ro + p * 1.2566, r, r * 0.45, 0.02, 0.1, deep, col, 0.7);
+      for (let p = 0; p < 5; p++) petal(b, cx, cy - 0.012, cz, ro + 0.6 + p * 1.2566, r * 0.45, r * 0.2, 0.01, 0, pale, pale, 0.7);
+    } else if (kind === 2) {                // margarida: 12–16 pétalas finas brancas, disco amarelo
+      const r = 0.036 * size, np = lod === 0 ? 14 : 8;
+      for (let p = 0; p < np; p++) petal(b, cx, cy, cz, ro + (p / np) * 6.283 + (rand() - 0.5) * 0.12, r * (0.85 + 0.3 * rand()), r * 0.2, 0.004, 0.08 + 0.1 * rand(), [0.9, 0.9, 0.86], [1, 1, 0.98], 0.9);
+      const dsk = [0.92, 0.7, 0.05];
+      for (let p = 0; p < 6; p++) { const a0 = (p / 6) * 6.283, a1 = ((p + 1) / 6) * 6.283; b.tri([cx, cy + 0.008, cz], [cx + Math.cos(a0) * r * 0.22, cy + 0.004, cz + Math.sin(a0) * r * 0.22], [cx + Math.cos(a1) * r * 0.22, cy + 0.004, cz + Math.sin(a1) * r * 0.22], dsk, dsk, dsk, 0.95, 0.95, 0.95); }
+    } else {                                // silene: 5 pétalas fendidas rosadas
+      const r = 0.028 * size;
+      for (let p = 0; p < 5; p++) { const pa = ro + p * 1.2566; petal(b, cx, cy, cz, pa - 0.17, r, r * 0.4, 0.014, 0.05, deep, col, 0.9); petal(b, cx, cy, cz, pa + 0.17, r, r * 0.4, 0.014, 0.05, deep, pale, 0.9); }
+    }
   }
   return b.float32();
 }

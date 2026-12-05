@@ -160,8 +160,8 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   vec3 iceC=mix(vec3(0.42,0.62,0.78),vec3(0.14,0.30,0.46),crev*fine);
   alb=mix(alb,mix(snowC,iceC,glacier*0.7),snowProc);
   float tm=tf.y*(1.0-snow*0.7);
-  vec3 dirt=mix(vec3(0.17,0.158,0.14),vec3(0.11,0.102,0.092),n2);
-  dirt=mix(dirt,vec3(0.21,0.195,0.175),smoothstep(0.6,0.8,n3)*0.55);
+  vec3 dirt=mix(vec3(0.135,0.118,0.095),vec3(0.085,0.074,0.062),n2);
+  dirt=mix(dirt,vec3(0.17,0.155,0.13),smoothstep(0.6,0.8,n3)*0.55);
   dirt*=0.8+0.4*n3;
   alb=mix(alb,dirt,smoothstep(0.3,0.72,tm));
   float dh=h-G.world.w, shore=(1.0-smoothstep(0.0,2.2,dh))*(1.0-smoothstep(G.lake.z,G.lake.z+6.0,distance(wp.xz,G.lake.xy)));
