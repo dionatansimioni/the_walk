@@ -186,51 +186,75 @@ if (touch) {   // hora do dia e pausa no menu (no desktop são as teclas [ ] P)
 const bench = { active: false };
 const BEST_KEY = 'walk.bench.best';
 const benchSpeed = +(params.get('benchspeed') || 1), benchAt = +(params.get('benchat') || 0);   // depuração: velocidade e instante inicial do passeio     // só para testes: acelera o passeio (resultado marcado como não oficial)
-function startBench() {
+function startBench(plan = 1) {
   if (!renderer || !benchCtx || bench.active) return;
   const H = +$('bpre').value, ch = renderer.canvas.height;
-  Object.assign(bench, { active: true, shots: buildShots(benchCtx), t0: 0, runT0: 0, phase: 'warm', ms: [], tt: [], shotOf: [], prevScale: renderer.scale, preset: H ? H + 'p' : 'nativa', liveT: 0, lastShot: -1 });
+  Object.assign(bench, { active: true, plan, runs: [], shots: buildShots(benchCtx), prevScale: renderer.scale, preset: H ? H + 'p' : 'nativa' });
   bench.total = totalDuration(bench.shots);
   renderer.resize(H ? Math.max(0.25, Math.min(3, H / ch)) : 1);
   Object.assign(weather, { cloud: WEATHER[WEATHER_IDX].cloud, fog: WEATHER[WEATHER_IDX].fog, snow: 0, wind: WEATHER[WEATHER_IDX].wind }); state.weatherIdx = WEATHER_IDX;
   locked = false; touch?.show(false); free.on = false;
   $('card').classList.add('hide'); $('bres').classList.add('hide'); $('hud').classList.remove('on'); $('toast').classList.remove('on');
-  $('bov').classList.add('on'); $('bttl').textContent = bench.shots[0].name; $('bsub').textContent = 'Pré-carregando a cena…'; $('bfade').style.opacity = 0;
+  $('bov').classList.add('on');
+  beginRun();
+}
+/** Zera o estado de uma execução (o benchmark pode encadear várias para tirar a mediana). */
+function beginRun() {
+  Object.assign(bench, { t0: 0, runT0: 0, phase: 'warm', ms: [], tt: [], shotOf: [], liveT: 0, lastShot: -1 });
+  $('bttl').textContent = bench.shots[0].name; $('bfade').style.opacity = 0; $('bprog').style.width = '0';
+  $('bsub').textContent = (bench.plan > 1 ? `Execução ${bench.runs.length + 1} de ${bench.plan} · ` : '') + 'Pré-carregando a cena…';
 }
 function endBench(done) {
-  bench.active = false; renderer.recording = false;
-  const rw = renderer.rw, rh = renderer.rh;   // resolução usada no teste (antes de restaurar a escala)
-  $('bov').classList.remove('on'); renderer.resize(bench.prevScale); $('hud').classList.add('on');
-  if (!done) { $('card').classList.remove('hide'); $('go').hidden = false; $('go').textContent = 'Continuar'; return; }
+  if (!done) { bench.active = false; renderer.recording = false; $('bov').classList.remove('on'); renderer.resize(bench.prevScale); $('hud').classList.add('on'); $('card').classList.remove('hide'); $('go').hidden = false; $('go').textContent = 'Continuar'; return; }
+  renderer.recording = false;
   const st = computeStats(bench.ms, bench.shotOf), gs = renderer.gpuSamples, gpuMs = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : 0;
-  let best = 0; try { best = +localStorage.getItem(BEST_KEY) || 0; if (st.score > best && benchSpeed === 1) { localStorage.setItem(BEST_KEY, st.score); best = st.score; } } catch {}
-  const r = { version: BENCH_VERSION, official: benchSpeed === 1 && !benchAt, ...st, perShot: st.perShot.map((p) => ({ ...p, name: bench.shots[p.shot].name })), gpuMs,
-    backend: renderer.backend === 'webgl2' ? 'WebGL2' : 'WebGPU', gpu: renderer.info || renderer.adapterInfo || 'n/d', width: rw, height: rh, preset: bench.preset,
-    duration: bench.total / benchSpeed, date: new Date().toISOString(), best };
+  bench.runs.push({ version: BENCH_VERSION, official: benchSpeed === 1 && !benchAt, ...st, perShot: st.perShot.map((p) => ({ ...p, name: bench.shots[p.shot].name })), gpuMs,
+    backend: renderer.backend === 'webgl2' ? 'WebGL2' : 'WebGPU', gpu: renderer.info || 'n/d', width: renderer.rw, height: renderer.rh, preset: bench.preset,
+    duration: bench.total / benchSpeed, date: new Date().toISOString(), series: fpsSeries(bench.tt, bench.ms) });
+  if (bench.runs.length < bench.plan) { beginRun(); return; }
+  bench.active = false;
+  $('bov').classList.remove('on'); renderer.resize(bench.prevScale); $('hud').classList.add('on');
+  const sorted = [...bench.runs].sort((a, b) => a.score - b.score), r = { ...sorted[sorted.length >> 1] };   // mediana (a execução do meio)
+  r.allScores = bench.runs.map((x) => x.score);
+  let best = 0; try { best = +localStorage.getItem(BEST_KEY) || 0; if (r.score > best && r.official) { localStorage.setItem(BEST_KEY, r.score); best = r.score; } } catch {}
+  r.best = best;
+  const series = r.series; delete r.series;
   bench.result = r; window.__bench = r;
   const edges = []; let acc = 0; for (const s of bench.shots.slice(0, -1)) { acc += s.dur; edges.push(acc); }
-  showResults(r, fpsSeries(bench.tt, bench.ms), edges, $);
+  showResults(r, series, edges, $);
+}
+/** Pré-carga: parte parado, visita rapidamente cada cena (carrega chunks, texturas e pipelines) e volta ao início. */
+const WARM_HOLD = 1500, WARM_SHOT = 800;
+function warmPose(el) {
+  const sh = bench.shots, n = sh.length;
+  if (el >= WARM_HOLD && el < WARM_HOLD + n * WARM_SHOT) {
+    const i = Math.floor((el - WARM_HOLD) / WARM_SHOT); let t = 0; for (let k = 0; k < i; k++) t += sh[k].dur;
+    return sampleTour(bench.shots, t + sh[i].dur * 0.5);
+  }
+  return sampleTour(bench.shots, 0);
 }
 /** Avança o passeio por quadro: pré-carga, depois mede cada quadro (ms) até o fim. Devolve a pose da câmera. */
 function benchTick(now, dtMs) {
   if (bench.phase === 'warm') {
     if (!bench.t0) bench.t0 = now;
-    const p = sampleTour(bench.shots, 0); p.fade = 0;
-    $('bfade').style.opacity = Math.max(0, 1 - (now - bench.t0) / 600);
-    if (now - bench.t0 >= WARMUP_S * 1000) { bench.phase = 'run'; bench.runT0 = now; renderer.gpuSamples.length = 0; renderer.recording = true; $('bsub').textContent = 'Benchmark'; }
+    const el = now - bench.t0, p = warmPose(el); p.fade = 0;
+    $('bfade').style.opacity = Math.max(0, 1 - el / 600);
+    const grassBusy = renderer.grass && renderer.grass.row < renderer.grass.S;
+    if (el >= WARM_HOLD * 2 + bench.shots.length * WARM_SHOT && !grassBusy) { bench.phase = 'run'; bench.runT0 = now; renderer.gpuSamples.length = 0; renderer.recording = true; $('bsub').textContent = (bench.plan > 1 ? `Execução ${bench.runs.length + 1} de ${bench.plan}` : 'Benchmark'); }
     return p;
   }
   const t = benchAt + ((now - bench.runT0) / 1000) * benchSpeed;
   if (t >= bench.total) { endBench(true); return sampleTour(bench.shots, bench.total); }
   const p = sampleTour(bench.shots, t);
   if (dtMs > 0 && bench.ms.length < 1e6 && t > 0.05) { bench.ms.push(dtMs); bench.tt.push(t / benchSpeed); bench.shotOf.push(p.shot); }
-  if (p.shot !== bench.lastShot) { bench.lastShot = p.shot; $('bttl').textContent = p.shotName; $('bsub').textContent = `Cena ${p.shot + 1} de ${bench.shots.length}`; }
+  if (p.shot !== bench.lastShot) { bench.lastShot = p.shot; $('bttl').textContent = p.shotName; $('bsub').textContent = (bench.plan > 1 ? `Execução ${bench.runs.length + 1} de ${bench.plan} · ` : '') + `Cena ${p.shot + 1} de ${bench.shots.length}`; }
   $('bfade').style.opacity = p.fade; $('bprog').style.width = (100 * t / bench.total) + '%';
   bench.liveT += dtMs; if (bench.liveT > 250 && dtMs > 0) { bench.liveT = 0; $('blive').textContent = `${(1000 / dtMs).toFixed(0)} fps\n${dtMs.toFixed(1)} ms`; }
   return p;
 }
-$('bench').addEventListener('click', startBench);
-$('bagain').addEventListener('click', () => { $('bres').classList.add('hide'); startBench(); });
+$('bench').addEventListener('click', () => startBench(1));
+$('bench3').addEventListener('click', () => startBench(3));
+$('bagain').addEventListener('click', () => { $('bres').classList.add('hide'); startBench(bench.plan || 1); });
 $('bback').addEventListener('click', () => { $('bres').classList.add('hide'); $('card').classList.remove('hide'); });
 $('bcancel').addEventListener('click', () => endBench(false));
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && bench.active) endBench(false); });
@@ -502,11 +526,11 @@ async function boot() {
     $('hud').classList.add('on');
     if (state.perf) $('perf').style.display = 'block';
     requestAnimationFrame(frame);
-    if (params.has('bench')) { $('card').classList.add('hide'); startBench(); }
+    if (params.has('bench')) { $('card').classList.add('hide'); startBench(+params.get('bench') === 3 ? 3 : 1); }
     else if (AUTO || params.has('nostart')) {
       $('card').classList.add('hide');
     } else {
-      $('barWrap').hidden = true; $('go').hidden = false; $('bench').hidden = false; $('keys').hidden = false;
+      $('barWrap').hidden = true; $('go').hidden = false; $('bench').hidden = false; $('bench3').hidden = false; $('keys').hidden = false;
       setStatus('Clique para entrar na trilha.');
     }
     window.__walk = { audio,

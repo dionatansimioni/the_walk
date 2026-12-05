@@ -5,7 +5,7 @@ const fmt = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '—');
 
 /** Resumo em texto (para copiar/colar em fóruns). */
 export function resultText(r) {
-  return [`The Walk — Benchmark v${r.version}`, `Pontuação: ${r.score} (${r.tier})`,
+  return [`The Walk — Benchmark v${r.version}`, `Pontuação: ${r.score} (${r.tier})` + (r.allScores && r.allScores.length > 1 ? ` — mediana de ${r.allScores.join(', ')}` : ''),
     `FPS médio ${fmt(r.avgFps)} · mín ${fmt(r.minFps)} · máx ${fmt(r.maxFps)} · 1% piores ${fmt(r.low1Fps)}`,
     `Tempo de quadro médio ${fmt(r.avgMs, 2)} ms` + (r.gpuMs ? ` · GPU ${fmt(r.gpuMs, 2)} ms` : ''),
     `${r.backend} · ${r.width}×${r.height} (${r.preset}) · ${r.frames} quadros em ${fmt(r.duration, 0)} s`,
@@ -42,6 +42,6 @@ export function showResults(r, series, edges, $) {
   const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   $('bgrid').innerHTML = cell(fmt(r.avgFps), 'FPS médio') + cell(fmt(r.minFps), 'FPS mínimo') + cell(fmt(r.maxFps), 'FPS máximo') + cell(fmt(r.low1Fps), '1% piores (FPS)') + cell(fmt(r.avgMs, 2) + ' ms', 'quadro médio') + (r.gpuMs ? cell(fmt(r.gpuMs, 2) + ' ms', 'GPU média') : '');
   drawGraph($('bgraph'), series, edges, r.refreshHz || 0);
-  $('bmeta').textContent = `${r.backend} · ${r.width}×${r.height} (${r.preset}) · ${r.gpu} · ` + r.perShot.map((p) => `${p.name} ${fmt(p.fps, 0)} fps`).join(' · ') + (r.best ? ` · melhor local: ${r.best}` : '');
+  $('bmeta').textContent = `${r.backend} · ${r.width}×${r.height} (${r.preset}) · ${r.gpu} · ` + r.perShot.map((p) => `${p.name} ${fmt(p.fps, 0)} fps`).join(' · ') + (r.allScores && r.allScores.length > 1 ? ` · mediana de ${r.allScores.length} execuções (${r.allScores.join(', ')})` : '') + (r.best ? ` · melhor local: ${r.best}` : '');
   $('bres').classList.remove('hide');
 }
