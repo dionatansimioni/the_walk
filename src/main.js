@@ -90,7 +90,8 @@ function showError(e) {
 /** Cria o renderizador conforme a preferência; em 'auto', cai para WebGL2 se o WebGPU faltar, falhar ou for por software. */
 async function createRenderer(models, world) {
   const data = world.data;
-  const base = { albedo: world.albedo, detail: world.detail, detailN: world.detailN, foliage: world.foliage, rgb: world.rgb, scale: +(params.get('scale') || 1), msaa: +(params.get('msaa') || 4), models, off: params.get('off') || '' };
+  // Celular: menos pixels e MSAA 2x (a resolução ainda se adapta ao desempenho).
+  const base = { albedo: world.albedo, detail: world.detail, detailN: world.detailN, foliage: world.foliage, rgb: world.rgb, scale: +(params.get('scale') || (isTouchDevice() ? 0.75 : 1)), msaa: +(params.get('msaa') || (isTouchDevice() ? 2 : 4)), models, off: params.get('off') || '' };
   let why = '';
   if (gfxPref !== 'gl') {
     try {
@@ -168,6 +169,13 @@ const touch = touchMode ? new TouchControls({
   menu: () => { locked = false; touch.show(false); $('card').classList.remove('hide'); $('go').hidden = false; $('go').textContent = 'Continuar'; $('keys').hidden = false; },
 }) : null;
 if (touch) $('keys').innerHTML = '<kbd>Joystick</kbd><span>toque e arraste na metade esquerda para caminhar</span><kbd>Arrastar</kbd><span>na metade direita, para olhar em volta</span><kbd>Correr</kbd><span>liga/desliga o passo rápido</span><kbd>Voo</kbd><span>câmera livre (▲/▼ altura; ao sair você pousa onde voou)</span><kbd>Mirante</kbd><span>vai direto ao lago</span><kbd>Clima</kbd><span>limpo / nuvens / névoa / neve</span><kbd>☰</kbd><span>menu</span>';
+if (touch) {   // hora do dia e pausa no menu (no desktop são as teclas [ ] P)
+  const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:10px;justify-content:center;margin-top:18px;flex-wrap:wrap';
+  for (const [t, fn] of [['− 1 h', () => { state.hour = (state.hour + 23) % 24; }], ['+ 1 h', () => { state.hour = (state.hour + 1) % 24; }], ['Pausa / retomar', () => { state.paused = !state.paused; toast(state.paused ? 'Hora fixa' : 'Tempo correndo'); }]]) {
+    const b = document.createElement('button'); b.textContent = t; b.style.padding = '8px 16px'; b.addEventListener('click', fn); bar.append(b);
+  }
+  $('keys').after(bar);
+}
 function startWalk() {
   if (touch) {
     locked = true; $('card').classList.add('hide'); touch.show(true);
