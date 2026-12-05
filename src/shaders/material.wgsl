@@ -103,10 +103,14 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   alb = mix(alb, mix(snowC, iceC, glacier * 0.7), snowProc);
 
   // ---- Trilha (terra batida com cascalho) ----
-  let tm = tf.y * (1.0 - snow * 0.7);
-  var dirt = mix(vec3f(0.135, 0.118, 0.095), vec3f(0.085, 0.074, 0.062), n2);       // cascalho claro e fino, acinzentado (como na trilha real)
-  dirt = mix(dirt, vec3f(0.17, 0.155, 0.13), smoothstep(0.6, 0.8, n3) * 0.5);
-  dirt *= 0.8 + 0.4 * n3;
+  let tm0 = tf.y * (1.0 - snow * 0.7);
+  // Borda irregular: a grama invade a trilha e a terra avança sobre o prado em manchas.
+  let tm = clamp(tm0 + (vnoise(wp.xz * 3.1) * 0.6 + vnoise(wp.xz * 9.0) * 0.4 - 0.5) * 0.6 * smoothstep(0.0, 0.3, tm0) * (1.0 - smoothstep(0.85, 1.0, tm0)), 0.0, 1.0);
+  let pbl = vnoise(wp.xz * 11.0) * 0.6 + vnoise(wp.xz * 29.0) * 0.4;
+  var dirt = mix(vec3f(0.112, 0.092, 0.068), vec3f(0.070, 0.058, 0.045), n2);       // terra batida acastanhada com cascalho
+  dirt = mix(dirt, vec3f(0.16, 0.14, 0.115), smoothstep(0.62, 0.8, n3) * 0.5);        // seixos claros
+  dirt = mix(dirt, vec3f(0.045, 0.039, 0.031), smoothstep(0.58, 0.74, pbl) * 0.55 * fine);   // seixos escuros e lama seca
+  dirt *= (0.8 + 0.4 * n3) * (1.0 - 0.28 * smoothstep(0.55, 0.8, vnoise(wp.xz * 0.9 + 7.0)));   // manchas úmidas
   alb = mix(alb, dirt, smoothstep(0.3, 0.72, tm));
 
   // ---- Margem do lago ----
@@ -121,7 +125,7 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   let rP = mix(detail(3, wp.xz, 1.7, dist), detail(1, wp.xz + vec2f(5.0), 1.1, dist), 0.45 + 0.4 * n3);
   let rS = detail(1, wp.xz, 1.3, dist);
   var rr = mix(rG, rR, rock);
-  rr = mix(rr, rP, smoothstep(0.05, 0.85, tm));
+  rr = mix(rr, rP * 0.82, smoothstep(0.05, 0.85, tm));
   rr = mix(rr, rS, shore * 0.9);
   alb *= mix(rr, vec3f(1.0), snowProc * 0.75);
   // Normais de detalhe: mesmas camadas/escalas do albedo.
@@ -129,7 +133,7 @@ fn groundMat(wp: vec3f, n: vec3f, tf: vec4f, dist: f32) -> GroundMat {
   let nP0 = mix(detailN(3, wp.xz, 1.7, dist), detailN(1, wp.xz + vec2f(5.0), 1.1, dist), 0.45 + 0.4 * n3); let nPw = vec3f(nP0.x, 0.0, -nP0.y);
   let nS0 = detailN(1, wp.xz, 1.3, dist); let nSw = vec3f(nS0.x, 0.0, -nS0.y);
   var dnv = mix(nGw * 0.9, detailNTri(2, wp, n, 3.2, dist) * 1.3, rock);
-  dnv = mix(dnv, nPw * 1.0, smoothstep(0.05, 0.85, tm));
+  dnv = mix(dnv, nPw * 1.7, smoothstep(0.05, 0.85, tm));
   dnv = mix(dnv, nSw, shore * 0.9);
 
   var gm: GroundMat;

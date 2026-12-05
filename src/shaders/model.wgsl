@@ -76,7 +76,12 @@ fn vs(@location(0) lp: vec3f, @location(1) ln: vec3f, @location(2) lc: vec3f, @l
   if (cls > 3.5) { wpos += vec3f(sin(G.cam.w * 6.0 + ph * 3.0), sin(G.cam.w * 7.3 + ph), cos(G.cam.w * 5.1 + ph * 2.0)) * gv * 0.035 * sw * s; }
   var o: VOut;
   o.wp = wpos;
-  o.nrm = vec3f(ln.x * c + ln.z * sn, ln.y, -ln.x * sn + ln.z * c);
+  var nrm = vec3f(ln.x * c + ln.z * sn, ln.y, -ln.x * sn + ln.z * c);
+  if (cls > 3.5) {   // copas e touceiras: normais suavizadas rumo à direção radial (o conjunto de cartões lê como volume, não como placas)
+    let rad = normalize(vec3f(p.x * c + p.z * sn, 0.25 + 0.0 * p.y, -p.x * sn + p.z * c) + vec3f(1e-4, 0.0, 1e-4));
+    nrm = normalize(mix(nrm, rad, 0.55));
+  }
+  o.nrm = nrm;
   o.col = lc; o.tint = B.y; o.cls = cls; o.uv = luv;
   o.pos = G.viewProj * vec4f(wpos, 1.0);
   return o;
@@ -98,7 +103,14 @@ fn fs(i: VOut) -> @location(0) vec4f {
   let tint3 = mix(vec3f(0.80, 0.92, 0.78), vec3f(1.25, 1.1, 0.8), i.tint);
   let shade = 0.55 + 0.9 * nz * nz2 + 0.2 * nz;
   var base = select(i.col * tint3 * shade, pow(ft.rgb, vec3f(2.2)) * i.col * tint3 * (0.75 + 0.5 * nz), isFol);
-  if (isFol && fl > 2.5) { base += vec3f(0.030, 0.042, 0.012); }     // folhagem baixa (samambaias/touceiras): piso de cor oliva, não preto
+  if (isFol && fl > 2.5) { base += vec3f(0.030, 0.042, 0.012); }
+  // Profundidade: copas mais escuras e frias perto do chão e do tronco; base do tronco com oclusão e musgo.
+  let hg = i.wp.y - terrainFull(i.wp.xz).x;
+  if (isFol && fl < 2.5) { base *= mix(0.55, 1.0, smoothstep(0.5, 9.0, hg)) * mix(vec3f(0.92, 1.0, 0.95), vec3f(1.0), smoothstep(0.5, 9.0, hg)); }
+  if (i.cls > 2.5 && i.cls < 3.5) {
+    base *= mix(0.45, 1.0, smoothstep(0.0, 1.4, hg));
+    base = mix(base, base * vec3f(0.7, 1.25, 0.6) + vec3f(0.006, 0.012, 0.004), (1.0 - smoothstep(0.0, 0.7, hg)) * smoothstep(0.35, 0.7, nz2) * 0.6);   // musgo na base
+  }     // folhagem baixa (samambaias/touceiras): piso de cor oliva, não preto
   if (i.cls > 0.5 && i.cls < 3.5) {                                    // textura fotográfica em espaço do mundo (triplanar)
     let dd = distance(G.cam.xyz, i.wp);
     var dl = 5; var tl = 1.1;

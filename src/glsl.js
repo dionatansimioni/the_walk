@@ -272,10 +272,13 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   float crev=smoothstep(0.78,0.9,abs(sin(wp.x*0.05+n1*9.0)*sin(wp.z*0.043-n2*6.0)));
   vec3 iceC=mix(vec3(0.42,0.62,0.78),vec3(0.14,0.30,0.46),crev*fine);
   alb=mix(alb,mix(snowC,iceC,glacier*0.7),snowProc);
-  float tm=tf.y*(1.0-snow*0.7);
-  vec3 dirt=mix(vec3(0.135,0.118,0.095),vec3(0.085,0.074,0.062),n2);
-  dirt=mix(dirt,vec3(0.17,0.155,0.13),smoothstep(0.6,0.8,n3)*0.55);
-  dirt*=0.8+0.4*n3;
+  float tm0=tf.y*(1.0-snow*0.7);
+  float tm=clamp(tm0+(vnoise(wp.xz*3.1)*0.6+vnoise(wp.xz*9.0)*0.4-0.5)*0.6*smoothstep(0.0,0.3,tm0)*(1.0-smoothstep(0.85,1.0,tm0)),0.0,1.0);
+  float pbl=vnoise(wp.xz*11.0)*0.6+vnoise(wp.xz*29.0)*0.4;
+  vec3 dirt=mix(vec3(0.112,0.092,0.068),vec3(0.070,0.058,0.045),n2);
+  dirt=mix(dirt,vec3(0.16,0.14,0.115),smoothstep(0.62,0.8,n3)*0.5);
+  dirt=mix(dirt,vec3(0.045,0.039,0.031),smoothstep(0.58,0.74,pbl)*0.55*fine);
+  dirt*=(0.8+0.4*n3)*(1.0-0.28*smoothstep(0.55,0.8,vnoise(wp.xz*0.9+7.0)));
   alb=mix(alb,dirt,smoothstep(0.3,0.72,tm));
   float dh=h-G.world.w, shore=(1.0-smoothstep(0.0,2.2,dh))*(1.0-smoothstep(G.lake.z,G.lake.z+6.0,distance(wp.xz,G.lake.xy)));
   alb=mix(alb,mix(vec3(0.07,0.065,0.06),vec3(0.19,0.175,0.155),n3),shore*0.9);
@@ -283,13 +286,13 @@ GM groundMat(vec3 wp, vec3 n, vec4 tf, float dist){
   vec3 rR=detailTri(2,wp,n,3.2,dist)*detailTri(2,wp+vec3(9.0),n,11.0,dist);
   vec3 rP=mix(detail(3,wp.xz,1.7,dist),detail(1,wp.xz+vec2(5.0),1.1,dist),0.45+0.4*n3);
   vec3 rS=detail(1,wp.xz,1.3,dist);
-  vec3 rr=mix(rG,rR,rock); rr=mix(rr,rP,smoothstep(0.05,0.85,tm)); rr=mix(rr,rS,shore*0.9);
+  vec3 rr=mix(rG,rR,rock); rr=mix(rr,rP*0.82,smoothstep(0.05,0.85,tm)); rr=mix(rr,rS,shore*0.9);
   alb*=mix(rr,vec3(1.0),snowProc*0.75);
   vec2 nG=detailN(0,wp.xz+vec2(3.1,7.7),2.3,dist); vec3 nGw=vec3(nG.x,0.0,-nG.y);
   vec2 nP0=mix(detailN(3,wp.xz,1.7,dist),detailN(1,wp.xz+vec2(5.0),1.1,dist),0.45+0.4*n3); vec3 nPw=vec3(nP0.x,0.0,-nP0.y);
   vec2 nS0=detailN(1,wp.xz,1.3,dist); vec3 nSw=vec3(nS0.x,0.0,-nS0.y);
   vec3 dnv=mix(nGw*0.9,detailNTri(2,wp,n,3.2,dist)*1.3,rock);
-  dnv=mix(dnv,nPw,smoothstep(0.05,0.85,tm)); dnv=mix(dnv,nSw,shore*0.9);
+  dnv=mix(dnv,nPw*1.7,smoothstep(0.05,0.85,tm)); dnv=mix(dnv,nSw,shore*0.9);
   GM gm; gm.alb=alb; gm.snow=snow; gm.rock=rock; gm.wet=shore; gm.dn=dnv*(1.0-snowProc*0.6); gm.dn=dnv*(1.0-snowProc*0.6);
   gm.grass=(1.0-rock)*(1.0-snow)*(1.0-smoothstep(2650.0,2950.0,h+(n1-0.5)*120.0))*mix(0.42,1.0,veg)*(1.0-smoothstep(0.1,0.8,tf.y))*(1.0-shore)*(1.0-tf.z*0.75);
   return gm;
@@ -447,7 +450,9 @@ void main(){
   float gv=gustAt(A.xz), lean=gv*w2*s*0.6*(0.85+0.15*sin(G.cam.w*2.1+ph));
   wpos+=vec3(0.8*lean,0.0,0.6*lean);
   if(cls>3.5) wpos+=vec3(sin(G.cam.w*6.0+ph*3.0),sin(G.cam.w*7.3+ph),cos(G.cam.w*5.1+ph*2.0))*gv*0.035*sw*s;
-  vWp=wpos; vNrm=vec3(ln.x*c+ln.z*sn,ln.y,-ln.x*sn+ln.z*c); vCol=lc; vTint=B.y; vCls=cls; vUv=luv;
+  vec3 nrm0=vec3(ln.x*c+ln.z*sn,ln.y,-ln.x*sn+ln.z*c);
+  if(cls>3.5){ vec3 rad=normalize(vec3(p.x*c+p.z*sn,0.25,-p.x*sn+p.z*c)+vec3(1e-4,0.0,1e-4)); nrm0=normalize(mix(nrm0,rad,0.55)); }
+  vWp=wpos; vNrm=nrm0; vCol=lc; vTint=B.y; vCls=cls; vUv=luv;
   gl_Position=G.viewProj*vec4(wpos,1.0);
 }`;
 export const MODEL_FS = HEAD + FUNCS + `
@@ -462,6 +467,12 @@ void main(){
   vec3 tint3=mix(vec3(0.80,0.92,0.78),vec3(1.25,1.1,0.8),vTint);
   vec3 base=isFol?pow(ft.rgb,vec3(2.2))*vCol*tint3*(0.75+0.5*nz):vCol*tint3*(0.55+0.9*nz*nz2+0.2*nz);
   if(isFol&&fl>2.5) base+=vec3(0.030,0.042,0.012);
+  float hg=vWp.y-terrainFull(vWp.xz).x;
+  if(isFol&&fl<2.5) base*=mix(0.55,1.0,smoothstep(0.5,9.0,hg))*mix(vec3(0.92,1.0,0.95),vec3(1.0),smoothstep(0.5,9.0,hg));
+  if(vCls>2.5&&vCls<3.5){
+    base*=mix(0.45,1.0,smoothstep(0.0,1.4,hg));
+    base=mix(base,base*vec3(0.7,1.25,0.6)+vec3(0.006,0.012,0.004),(1.0-smoothstep(0.0,0.7,hg))*smoothstep(0.35,0.7,nz2)*0.6);
+  }
   if(vCls>0.5&&vCls<3.5){ float dd=distance(G.cam.xyz,vWp);
     int dl=5; float tl=1.1; if(vCls<1.5){ dl=4; tl=1.3; } else if(vCls<2.5){ dl=2; tl=1.6; }
     base*=detailTri(dl,vWp,n,tl,dd); n=normalize(n+detailNTri(dl,vWp,n,tl,dd)*0.9); }
