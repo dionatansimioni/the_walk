@@ -16,6 +16,8 @@ Abra `dist/index.html` em um navegador moderno (gere com `npm run build`) e cliq
 | `V` | câmera livre (`Q`/`E` altura, `Shift` turbo) |
 | `M` / `F` / `H` | som / desempenho / esconder HUD |
 
+**No celular/tablet** os controles de toque aparecem sozinhos (ou force com `?touch=1`): joystick flutuante na metade esquerda para caminhar, arrastar na metade direita para olhar, e botões **Correr**, **Voo** (com ▲/▼ para altura), **Mirante**, **Clima** e **☰** (menu). A tela entra em tela cheia e paisagem quando possível.
+
 Na tela inicial há a escolha **Gráficos**: Automático, WebGPU ou WebGL2.
 Se o seu Chrome/Firefox/Vivaldi não tiver WebGPU, o modo Automático usa WebGL2 (veja `docs/ARCHITECTURE.md` para ativar WebGPU no Linux).
 
@@ -26,6 +28,7 @@ npm install
 npm test            # testes unitários (Node)
 npm run build       # gera dist/index.html
 npm run test:gpu    # fumaça nos dois backends (Chromium headless)
+npm run test:touch  # controles de toque (joystick, olhar, botões)
 npm run test:audio  # decodificação e reprodução das gravações
 node tools/shot.mjs nome "?gfx=gpu&nostart=1&fixed=1&trail=300,0,3&t=11" 1600 900   # captura (usa dist/)
 npm run serve       # serve dist/ por HTTPS na rede local (:9443)

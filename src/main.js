@@ -13,6 +13,7 @@ import leavesJpg from '../assets/tex/leaves.jpg';
 import fernPng from '../assets/tex/fern.png';
 import boulderBin from '../assets/models/boulder.bin';
 import deadlogBin from '../assets/models/deadlog.bin';
+import { TouchControls, isTouchDevice } from './touch.js';
 import benchBin from '../assets/models/bench.bin';
 import signBin from '../assets/models/sign.bin';
 import crossBin from '../assets/models/cross.bin';
@@ -112,15 +113,11 @@ addEventListener('keydown', (e) => {
   if (e.repeat && 'cCmMfFhHpP'.includes(e.key)) return;
   keys.add(e.code);
   switch (e.code) {
-    case 'KeyC': state.weatherIdx = (state.weatherIdx + 1) % WEATHER.length; toast('Clima: ' + WEATHER[state.weatherIdx].name); break;
+    case 'KeyC': cycleWeather(); break;
     case 'KeyM': audio.start(); audio.setMuted(!audio.muted); toast(audio.muted ? 'Som desligado' : 'Som ligado'); break;
     case 'KeyP': state.paused = !state.paused; toast(state.paused ? 'Hora fixa' : 'Tempo correndo'); break;
     case 'KeyV': toggleFree(); break;
-    case 'KeyG': if (viewpoint && walker) {   // vai direto ao mirante, olhando para o lago
-      if (free.on) { free.on = false; }
-      placeWalker(walker, viewpoint.x, viewpoint.z, 10); walker.yaw = Math.atan2(-(LAKE.x - walker.x), -(LAKE.z - walker.z)); walker.pitch = 0.02;
-      toast('Você está no mirante do Riffelsee', 3000);
-    } break;
+    case 'KeyG': goViewpoint(); break;
     case 'KeyB': landWhereFlown = !landWhereFlown; toast(landWhereFlown ? 'Ao sair do voo: pousar onde você voou' : 'Ao sair do voo: voltar ao ponto de partida do voo'); break;
     case 'KeyH': state.hud = !state.hud; $('hud').classList.toggle('on', state.hud); break;
     case 'KeyF': state.perf = !state.perf; $('perf').style.display = state.perf ? 'block' : 'none'; break;
@@ -138,9 +135,16 @@ document.addEventListener('pointerlockchange', () => {
   $('card').classList.toggle('hide', locked || !renderer);
   if (!locked && renderer) { $('go').hidden = false; $('go').textContent = 'Continuar'; $('keys').hidden = false; }
 });
+function cycleWeather() { state.weatherIdx = (state.weatherIdx + 1) % WEATHER.length; toast('Clima: ' + WEATHER[state.weatherIdx].name); }
+function goViewpoint() {   // vai direto ao mirante, olhando para o lago
+  if (!viewpoint || !walker) return;
+  if (free.on) { free.on = false; touch?.setFlying(false); }
+  placeWalker(walker, viewpoint.x, viewpoint.z, 10); walker.yaw = Math.atan2(-(LAKE.x - walker.x), -(LAKE.z - walker.z)); walker.pitch = 0.02;
+  toast('Você está no mirante do Riffelsee', 3000);
+}
 let landWhereFlown = true;      // B: ao sair do voo, o caminhante pousa onde a câmera estava (atalho para chegar ao mirante)
 function toggleFree() {
-  free.on = !free.on;
+  free.on = !free.on; touch?.setFlying(free.on);
   if (!free.on && landWhereFlown) {
     const ok = placeWalker(walker, free.x, free.z);
     walker.yaw = free.yaw; walker.pitch = 0;
@@ -148,16 +152,31 @@ function toggleFree() {
     return;
   }
   if (free.on) { free.x = cam.ex; free.y = cam.ey + 30; free.z = cam.ez; free.yaw = walker.yaw; free.pitch = walker.pitch; }
-  toast(free.on ? `Câmera livre — ${Math.round(free.speed)} m/s (roda do mouse muda a velocidade, Shift = turbo, V volta)` : 'De volta à trilha');
+  toast(free.on ? `Câmera livre — ${Math.round(free.speed)} m/s (' + (touch ? 'use ▲/▼ para altura; Voo volta' : 'roda do mouse muda a velocidade, Shift = turbo, V volta') + ')` : 'De volta à trilha');
 }
 addEventListener('wheel', (e) => {
   if (!free.on) return;
   free.speed = Math.min(2500, Math.max(5, free.speed * Math.exp(-e.deltaY * 0.0015)));
   toast(`Câmera livre — ${Math.round(free.speed)} m/s`);
 }, { passive: true });
-function startWalk() { canvas.requestPointerLock?.(); canvas.focus(); audio.start(); }
+// Toque: sem trava de ponteiro; "locked" vale enquanto os controles na tela estão ativos.
+const touchMode = isTouchDevice();
+const touch = touchMode ? new TouchControls({
+  look: (y, p) => { yawInput += y; pitchInput += p; },
+  key: (c, d) => (d ? keys.add(c) : keys.delete(c)),
+  press: (a) => { if (a === 'fly') toggleFree(); else if (a === 'view') goViewpoint(); else if (a === 'weather') cycleWeather(); },
+  menu: () => { locked = false; touch.show(false); $('card').classList.remove('hide'); $('go').hidden = false; $('go').textContent = 'Continuar'; $('keys').hidden = false; },
+}) : null;
+if (touch) $('keys').innerHTML = '<kbd>Joystick</kbd><span>toque e arraste na metade esquerda para caminhar</span><kbd>Arrastar</kbd><span>na metade direita, para olhar em volta</span><kbd>Correr</kbd><span>liga/desliga o passo rápido</span><kbd>Voo</kbd><span>câmera livre (▲/▼ altura; ao sair você pousa onde voou)</span><kbd>Mirante</kbd><span>vai direto ao lago</span><kbd>Clima</kbd><span>limpo / nuvens / névoa / neve</span><kbd>☰</kbd><span>menu</span>';
+function startWalk() {
+  if (touch) {
+    locked = true; $('card').classList.add('hide'); touch.show(true);
+    (document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }) ?? Promise.resolve()).then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+  } else canvas.requestPointerLock?.();
+  canvas.focus(); audio.start();
+}
 $('go').addEventListener('click', startWalk);
-function bindCanvas() { canvas.addEventListener('click', () => { if (renderer && !locked) startWalk(); }); }
+function bindCanvas() { canvas.addEventListener('click', () => { if (renderer && !locked && !touch) startWalk(); }); }
 bindCanvas();
 addEventListener('resize', () => renderer?.resize());
 
@@ -238,10 +257,10 @@ function frame(now) {
   if (free.on) {
     free.yaw += yawInput; free.pitch = Math.max(-1.55, Math.min(1.55, free.pitch + pitchInput)); yawInput = 0; pitchInput = 0;
     if (locked || AUTO) {
-      const sp = free.speed * (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 5 : 1) * dt;
+      const sp = free.speed * (keys.has('ShiftLeft') || keys.has('ShiftRight') || touch?.run ? 5 : 1) * dt;
       const cy = Math.cos(free.yaw), sy = Math.sin(free.yaw), cp = Math.cos(free.pitch), sp2 = Math.sin(free.pitch);
-      const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
-      const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+      const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + (touch?.fwd || 0);
+      const r = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + (touch?.strafe || 0);
       const u = (keys.has('KeyE') || keys.has('Space') ? 1 : 0) - (keys.has('KeyQ') ? 1 : 0);
       free.x += (-sy * cp * f + cy * r) * sp; free.z += (-cy * cp * f - sy * r) * sp; free.y += (sp2 * f + u) * sp;
     }
@@ -260,8 +279,9 @@ function frame(now) {
       if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) strafe += 1;
       if (keys.has('KeyA') || keys.has('ArrowLeft')) strafe -= 1;
+      if (touch) { fwd += touch.fwd; strafe += touch.strafe; }
     }
-    updateWalker(walker, dt, fwd, strafe, keys.has('ShiftLeft') || keys.has('ShiftRight'));
+    updateWalker(walker, dt, fwd, strafe, keys.has('ShiftLeft') || keys.has('ShiftRight') || !!touch?.run);
   } else {
     updateWalker(walker, dt, 0, 0, false);     // parado: só assenta no chão
   }
