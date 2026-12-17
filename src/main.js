@@ -16,6 +16,8 @@ import deadlogBin from '../assets/models/deadlog.bin';
 import { t, setLang, applyLang, detectLang, getLang } from './i18n.js';
 import { buildShots, sampleTour, totalDuration, computeStats, BENCH_VERSION, WARMUP_S, WEATHER_IDX } from './benchmark.js';
 import { showResults, fpsSeries, resultText } from './benchui.js';
+import { STEREO_MODES } from './stereo.js';
+import { SbsMirror } from './sbsui.js';
 import { breezeStrength } from './breeze.js';
 import { Motes, Leaves } from './ambient.js';
 import { TouchControls, isTouchDevice } from './touch.js';
@@ -53,6 +55,10 @@ const params = new URLSearchParams(location.search);
 let canvas = $('c');
 // Gráficos: 'auto' (WebGPU se houver GPU real, senão WebGL2), 'gpu' (só WebGPU) ou 'gl' (WebGL2 compatível).
 const gfxPref = params.get('gfx') || (() => { try { return localStorage.getItem('walk.gfx'); } catch { return null; } })() || 'auto';
+// 3D: 'off' (padrão), 'sbs' (lado a lado em metade) ou 'anaglyph' (vermelho-ciano). ?stereo= > escolha salva > desligado.
+const stereoPref = params.get('stereo') ?? (() => { try { return localStorage.getItem('walk.stereo'); } catch { return null; } })() ?? 'off';
+let stereoWanted = stereoPref;   // a escolha vale mesmo se feita antes de o renderizador existir
+const sbsUi = new SbsMirror($('ui'), $('ui2'));   // lado a lado: a interface uma vez em cada metade (src/sbsui.js)
 
 const state = {
   hour: parseFloat(params.get('t') ?? '9.2'),
@@ -209,7 +215,7 @@ const touch = touchMode ? new TouchControls({
   key: (c, d) => (d ? keys.add(c) : keys.delete(c)),
   press: (a) => { if (a === 'fly') toggleFree(); else if (a === 'view') goViewpoint(); else if (a === 'weather') cycleWeather(); },
   menu: () => { locked = false; touch.show(false); $('card').classList.remove('hide'); $('go').hidden = false; $('go').textContent = t('resume'); $('keys').hidden = false; },
-}) : null;
+}, $('ui')) : null;
 if (touch) { $('keys').dataset.i18nHtml = 'keysTouch'; $('keys').innerHTML = t('keysTouch'); }
 if (touch) {   // hora do dia e pausa no menu (no desktop são as teclas [ ] P)
   const bar = document.createElement('div'); bar.className = 'actions'; bar.style.marginTop = '14px';
@@ -222,11 +228,12 @@ if (touch) {   // hora do dia e pausa no menu (no desktop são as teclas [ ] P)
 // ---------- Benchmark ----------
 const bench = { active: false };
 const BEST_KEY = 'walk.bench.best';
+const bestKey = (m) => (m === 'off' ? BEST_KEY : BEST_KEY + '.' + m);   // melhor local por modo; o de 2D é o de sempre
 const benchSpeed = +(params.get('benchspeed') || 1), benchAt = +(params.get('benchat') || 0);   // depuração: velocidade e instante inicial do passeio     // só para testes: acelera o passeio (resultado marcado como não oficial)
 function startBench(plan = 1) {
   if (!renderer || !benchCtx || bench.active) return;
   const H = +$('bpre').value, ch = renderer.canvas.height;
-  Object.assign(bench, { active: true, plan, runs: [], shots: buildShots(benchCtx), prevScale: renderer.scale, preset: H ? H + 'p' : t('bNative') });
+  Object.assign(bench, { active: true, plan, runs: [], shots: buildShots(benchCtx), prevScale: renderer.scale, preset: H ? H + 'p' : t('bNative'), stereo: renderer.stereo || 'off' });
   bench.total = totalDuration(bench.shots);
   renderer.resize(H ? Math.max(0.25, Math.min(3, H / ch)) : 1);
   Object.assign(weather, { cloud: WEATHER[WEATHER_IDX].cloud, fog: WEATHER[WEATHER_IDX].fog, snow: 0, wind: WEATHER[WEATHER_IDX].wind }); state.weatherIdx = WEATHER_IDX;
@@ -247,14 +254,15 @@ function endBench(done) {
   const st = computeStats(bench.ms, bench.shotOf), gs = renderer.gpuSamples, gpuMs = gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : 0;
   bench.runs.push({ version: BENCH_VERSION, official: benchSpeed === 1 && !benchAt, ...st, perShot: st.perShot.map((p) => ({ ...p, name: bench.shots[p.shot].name })), gpuMs,
     backend: renderer.backend === 'webgl2' ? 'WebGL2' : 'WebGPU', gpu: renderer.info || 'n/d', width: renderer.rw, height: renderer.rh, preset: bench.preset,
-    duration: bench.total / benchSpeed, date: new Date().toISOString(), series: fpsSeries(bench.tt, bench.ms) });
+    duration: bench.total / benchSpeed, date: new Date().toISOString(), stereo: bench.stereo, series: fpsSeries(bench.tt, bench.ms) });
   if (bench.runs.length < bench.plan) { beginRun(); return; }
   bench.active = false;
   $('bov').classList.remove('on'); renderer.resize(bench.prevScale); $('hud').classList.add('on');
   const sorted = [...bench.runs].sort((a, b) => a.score - b.score), r = { ...sorted[sorted.length >> 1] };   // mediana (a execução do meio)
   r.allScores = bench.runs.map((x) => x.score);
-  let best = 0; try { best = +localStorage.getItem(BEST_KEY) || 0; if (r.score > best && r.official) { localStorage.setItem(BEST_KEY, r.score); best = r.score; } } catch {}
+  let best = 0; try { best = +localStorage.getItem(bestKey(r.stereo)) || 0; if (r.score > best && r.official) { localStorage.setItem(bestKey(r.stereo), r.score); best = r.score; } } catch {}
   r.best = best;
+  r.bests = {}; for (const m of STEREO_MODES) { let v = 0; try { v = +localStorage.getItem(bestKey(m)) || 0; } catch {} r.bests[m] = v; }   // o cartão mostra os três
   const series = r.series; delete r.series;
   bench.result = r; window.__bench = r;
   const edges = []; let acc = 0; for (const s of bench.shots.slice(0, -1)) { acc += s.dur; edges.push(acc); }
@@ -547,7 +555,7 @@ async function boot() {
       { name: 'cows', lods: [M.cowMesh(1)], instances: herd.out, dynamic: true, radius: 2 },
       { name: 'birds', lods: [M.birdMesh()], instances: birds.out, dynamic: true, radius: 6 },
       { name: 'butterflies', lods: [M.butterflyMesh()], instances: butterflies.out, dynamic: true, radius: 1 },
-      { name: 'motes', lods: [M.moteMesh()], instances: motes.out, dynamic: true, radius: 1 },
+      { name: 'motes', lods: [M.moteMesh()], instances: motes.out, dynamic: true, radius: 1, particles: true },
       { name: 'leaves', lods: [M.leafMesh()], instances: leaves.out, dynamic: true, radius: 1 },
       ...[['spruce', spruceMesh, [180, 700, 9000], 9], ['larch', larchMesh, [180, 700, 9000], 8], ['arolla', arollaMesh, [160, 600, 9000], 6]].flatMap(([name, mk, dist, radius]) => {
         const parts = splitVariants(forest[name], TREE_VARIANTS);
@@ -584,6 +592,7 @@ async function boot() {
     setStatus(t('ready'), 1);
     $('hud').classList.add('on');
     if (state.perf) $('perf').style.display = 'block';
+    await setStereoMode(stereoWanted);
     requestAnimationFrame(frame);
     if (params.has('bench')) { $('card').classList.add('hide'); startBench(+params.get('bench') === 3 ? 3 : 1); }
     else if (AUTO || params.has('nostart')) {
@@ -592,7 +601,7 @@ async function boot() {
       $('barWrap').hidden = true; $('go').hidden = false; $('bench').hidden = false; $('bench3').hidden = false; $('keys').hidden = false;
       setStatus(t(touchMode ? 'tapToEnter' : 'clickToEnter'));
     }
-    window.__walk = { audio,
+    window.__walk = { audio, setStereo: setStereoMode, sbsUi,
       ready: true, free, backend: renderer.backend, renderer, walker, state, weather, cam, sit, get seats() { return seats; }, approachHour, approachPull,
       startRecording() { frameN = 0; recording = true; renderer.gpuSamples.length = 0; renderer.recording = true; },
       stopRecording() { recording = false; renderer.recording = false; return { frames: Array.from(frameLog.subarray(1, frameN)), cpu: Array.from(cpuLog.subarray(1, frameN)), gpu: renderer.gpuSamples.slice() }; },
@@ -608,6 +617,22 @@ async function boot() {
     };
   } catch (e) { showError(e); window.__walkError = String(e && e.message || e); }
 }
+// 3D: liga na hora, sem recarregar. Falha ou valor desconhecido: dito na tela e o 3D fica desligado (nada silencioso).
+const stereoSel = $('stereo');
+async function setStereoMode(mode) {
+  if (!STEREO_MODES.includes(mode)) { toast(t('stereoUnknown', { v: mode }), 4000); mode = 'off'; }
+  try { await renderer.setStereo(mode); }
+  catch (e) { console.error(e); toast(t('stereoFailed', { why: String(e && e.message || e) }), 5000); mode = 'off'; await renderer.setStereo('off'); }
+  stereoSel.value = mode; sbsUi.set(mode === 'sbs');
+  if (touch) touch.mapX = mode === 'sbs' ? (x) => (x % (innerWidth / 2)) * 2 : null;   // toque: posição na metade → coordenada da interface
+}
+stereoSel.value = STEREO_MODES.includes(stereoPref) ? stereoPref : 'off';
+stereoSel.addEventListener('change', () => {
+  try { localStorage.setItem('walk.stereo', stereoSel.value); } catch { /* armazenamento bloqueado */ }
+  stereoWanted = stereoSel.value;
+  if (params.has('stereo')) { const u = new URL(location.href); u.searchParams.delete('stereo'); history.replaceState(null, '', u); }
+  if (renderer) setStereoMode(stereoSel.value);
+});
 const gfxSel = $('gfx');
 gfxSel.value = ['auto', 'gpu', 'gl'].includes(gfxPref) ? gfxPref : 'auto';
 gfxSel.addEventListener('change', () => {

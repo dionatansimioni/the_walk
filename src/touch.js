@@ -67,9 +67,10 @@ export class TouchControls {
   setFlying(f) { for (const b of this.el.querySelectorAll('[data-a=up],[data-a=down]')) b.hidden = !f; this.el.querySelector('[data-a=fly]').classList.toggle('on', f); }
   bindStick(zone) {
     let id = null, ox = 0, oy = 0;
-    const set = (e) => { const v = joystickVector(e.clientX - ox, e.clientY - oy); this.fwd = v.fwd; this.strafe = v.strafe; this.thumb.style.transform = `translate(${v.kx}px,${v.ky}px)`; };
+    const X = (e) => (this.mapX ? this.mapX(e.clientX) : e.clientX);   // 3D lado a lado: a posição na metade, em coordenadas da interface
+    const set = (e) => { const v = joystickVector(X(e) - ox, e.clientY - oy); this.fwd = v.fwd; this.strafe = v.strafe; this.thumb.style.transform = `translate(${v.kx}px,${v.ky}px)`; };
     zone.addEventListener('pointerdown', (e) => {
-      if (id !== null) return; id = e.pointerId; zone.setPointerCapture(id); ox = e.clientX; oy = e.clientY;
+      if (id !== null) return; id = e.pointerId; zone.setPointerCapture(id); ox = X(e); oy = e.clientY;
       this.stick.style.left = ox + 'px'; this.stick.style.top = oy + 'px'; this.stick.classList.add('act'); set(e); e.preventDefault();
     });
     zone.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(e); });

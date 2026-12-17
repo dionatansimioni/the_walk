@@ -9,6 +9,7 @@ import { perspectiveRevInf, viewFromEuler, mul, invert, frustumPlanes, sphereVis
 import { bakeGradients, LowBake, LOW } from './cpubake.js';
 import { GrassGen, TUFT_FLOATS } from './grassgen.js';
 import { cascade, CASCADES } from './shadow.js';
+import { STEREO_MODES, StereoFit, limitsPx, pxPerUnit, eyeProjView, selectionProj, widenPlanes, particleFade, fadeParticles } from './stereo.js';
 
 // O modo de compatibilidade usa mapas de sombra menores (memória e preenchimento).
 const GL_SHADOW_SIZE = [2048, 2048];
@@ -44,9 +45,10 @@ function program(gl, label, vs, fs) {
 
 /** Conjunto de instâncias de um modelo (até 3 LODs). Estático: culling na CPU; dinâmico: tudo, sem culling. */
 class GLModelSet {
-  constructor(gl, { name, lods, instances, dist = [1e9, 1e9, 1e9], radius = 5, dynamic = false }) {
+  constructor(gl, { name, lods, instances, dist = [1e9, 1e9, 1e9], radius = 5, dynamic = false, particles = false }) {
     this.gl = gl; this.name = name; this.n = instances.length / 8; this.lods = lods.length;
     this.dist = dist; this.radius = radius; this.dynamic = dynamic; this.src = instances;
+    this.particles = particles;   // partículas (poeira): em 3D, desenhadas depois do céu sem escrever profundidade (GLRenderer.stereoParticles)
     this.vcount = lods.map((m) => m.length / VERT_FLOATS);
     this.counts = new Int32Array(3);
     this.vao = []; this.ibo = []; this.buf = [];
@@ -71,9 +73,18 @@ class GLModelSet {
     this.cast = !!this.n && !/^(birds|butterflies|ferns|shrubs|flowers|moss|tufts)/.test(name);
   }
   update(arr) {
+    if (this.particles) this.src = arr;
     if (!this.n) return;
     const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo[0]);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, arr, 0, this.n * 8);
+  }
+  /** 3D: as instâncias deste quadro com o tamanho reduzido (src/stereo.js, fadeParticles), por cima das enviadas em update. */
+  fade(view, fade) {
+    if (!this.n) return;
+    this.drawn ??= new Float32Array(this.n * 8);
+    fadeParticles(this.drawn, this.src, this.n, view, fade);
+    const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, this.ibo[0]);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.drawn, 0, this.n * 8);
   }
   cull(cx, cy, cz, planes) {
     if (this.dynamic || !this.n) return;
@@ -115,7 +126,8 @@ export class GLRenderer {
     this.backend = 'webgl2';
     this.canvas = canvas; this.gl = gl; this.opts = opts; this.terrainData = terrainData;
     this.off = new Set((opts.off || '').split(',').filter(Boolean));
-    this.scale = opts.scale ?? 1; this.errors = [];
+    this.scale = opts.scale ?? 1; this.stereo = 'off'; this.st = null; this.fit = new StereoFit();   // modo 3D (src/stereo.js): recursos criados só ao ligar
+    this.errors = [];
     this.globals = new Float32Array(GLOBALS_FLOATS);
     this.view = new Float32Array(16); this.proj = new Float32Array(16); this.projGL = new Float32Array(16);
     this.vp = new Float32Array(16); this.vpGL = new Float32Array(16); this.ivp = new Float32Array(16);
@@ -297,6 +309,9 @@ export class GLRenderer {
     perspectiveRevInf(this.proj, this.fov + s.fovKick * 0.05, aspect, NEAR);
     viewFromEuler(this.view, s.ex, s.ey, s.ez, s.yaw, s.pitch + (s.pitchBob || 0), s.roll, this.basis);
     mul(this.vp, this.proj, this.view); invert(this.ivp, this.vp); frustumPlanes(this.planes, this.vp);
+    // 3D: os dois olhos e o frustum de seleção (this.planes passa a conter os dois olhos; grama, modelos e chunks são
+    // escolhidos uma vez só, no ponto entre os olhos, e os dois olhos desenham as mesmas listas).
+    const st = this.stereo !== 'off' && this.st ? this.stereoPrepare() : null;
     // Clip-space do OpenGL tem z em [-1,1]: z' = 2z - w (mantém o Z reverso, depth 1 perto → 0 longe).
     this.projGL.set(this.proj);
     for (let c = 0; c < 4; c++) this.projGL[c * 4 + 2] = 2 * this.proj[c * 4 + 2] - this.proj[c * 4 + 3];
@@ -378,44 +393,249 @@ export class GLRenderer {
     if (this.timer && !this.qActive) { this.qActive = this.getQuery(); gl.beginQuery(this.timer.TIME_ELAPSED_EXT, this.qActive); }
 
     // Passe principal.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboMain);
-    gl.viewport(0, 0, this.rw, this.rh);
-    gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.BLEND);
-    gl.clearColor(0, 0, 0, 1); gl.clearDepth(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (!this.off.has('terrain')) {
-      gl.useProgram(this.pTerrain);
-      for (let l = 0; l < counts.length; l++) if (counts[l]) { const m = this.lodVao[l]; gl.bindVertexArray(m.vao); gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, counts[l]); }
-    }
-    if (!this.off.has('trees')) { gl.useProgram(this.pModel); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const m of this.sets) m.draw(); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
-    if (!this.off.has('grass') && this.grass.frontCount) {
-      gl.useProgram(this.pGrass); gl.bindVertexArray(this.grassVao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 75, this.grass.frontCount);
-    }
-    gl.bindVertexArray(this.emptyVao);
-    if (!this.off.has('water')) {
-      gl.useProgram(this.pWater); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.drawArrays(gl.TRIANGLES, 0, 6); gl.disable(gl.BLEND);
-    }
-    if (!this.off.has('sky')) { gl.useProgram(this.pSky); gl.depthFunc(gl.GEQUAL); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    const drawMain = () => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.fboMain);
+      gl.viewport(0, 0, this.rw, this.rh);
+      gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.BLEND);
+      gl.clearColor(0, 0, 0, 1); gl.clearDepth(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (!this.off.has('terrain')) {
+        gl.useProgram(this.pTerrain);
+        for (let l = 0; l < counts.length; l++) if (counts[l]) { const m = this.lodVao[l]; gl.bindVertexArray(m.vao); gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0, counts[l]); }
+      }
+      if (!this.off.has('trees')) { gl.useProgram(this.pModel); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const m of this.sets) if (!st || !m.particles) m.draw(); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); }
+      if (!this.off.has('grass') && this.grass.frontCount) {
+        gl.useProgram(this.pGrass); gl.bindVertexArray(this.grassVao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 75, this.grass.frontCount);
+      }
+      gl.bindVertexArray(this.emptyVao);
+      if (!this.off.has('water')) {
+        gl.useProgram(this.pWater); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.drawArrays(gl.TRIANGLES, 0, 6); gl.disable(gl.BLEND);
+      }
+      if (!this.off.has('sky')) { gl.useProgram(this.pSky); gl.depthFunc(gl.GEQUAL); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+      // 3D: poeira e pólen depois do céu, testados contra a profundidade sem escrevê-la; a profundidade guarda o que está atrás
+      // deles e o ajuste do par lê só a cena. Em 2D a ordem e os estados são os de sempre (acima).
+      if (st && !this.off.has('trees')) {
+        gl.useProgram(this.pModel); gl.depthFunc(gl.GREATER); gl.depthMask(false); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+        for (const m of this.sets) if (m.particles) m.draw();
+        gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.depthMask(true);
+      }
+    };
     // Resolve do MSAA e pós-processamento -> tela.
-    if (this.fboMsaa) {
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fboMsaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fboHdr);
-      gl.blitFramebuffer(0, 0, this.rw, this.rh, 0, 0, this.rw, this.rh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fboDepth);   // profundidade resolvida (amostra 0) para a oclusão ambiente em tela
-      gl.blitFramebuffer(0, 0, this.rw, this.rh, 0, 0, this.rw, this.rh, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-    } else {
-      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fboHdr); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fboDepth);
-      gl.blitFramebuffer(0, 0, this.rw, this.rh, 0, 0, this.rw, this.rh, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
-    gl.useProgram(this.pPost); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const resolve = () => {
+      if (this.fboMsaa) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fboMsaa); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fboHdr);
+        gl.blitFramebuffer(0, 0, this.rw, this.rh, 0, 0, this.rw, this.rh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fboDepth);   // profundidade resolvida (amostra 0) para a oclusão ambiente em tela
+        gl.blitFramebuffer(0, 0, this.rw, this.rh, 0, 0, this.rw, this.rh, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      } else {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fboHdr); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.fboDepth);
+        gl.blitFramebuffer(0, 0, this.rw, this.rh, 0, 0, this.rw, this.rh, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+      }
+    };
+    if (!st) {
+      drawMain();
+      resolve();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      gl.disable(gl.DEPTH_TEST); gl.depthMask(true);
+      gl.useProgram(this.pPost); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    } else this.stereoPasses(drawMain, resolve, s);
     gl.bindVertexArray(null);
 
     if (this.timer) this.pollTimer();
     if (this.frameN < 3) { const e = gl.getError(); if (e) { this.errors.push('GL error 0x' + e.toString(16)); console.error('GL error 0x' + e.toString(16)); } }
     this.frameN++;
   }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Modo 3D (lado a lado em metade, anáglifo). Em 2D nada disto roda e o quadro é o de sempre. No WebGL os comandos são
+  // executados em ordem, então um só UBO serve aos dois olhos (escrito antes de cada olho).
+
+  /** Liga/desliga o 3D ('off' | 'sbs' | 'anaglyph'). Os recursos são criados na primeira vez; falha = exceção legível. */
+  async setStereo(mode) {
+    if (!STEREO_MODES.includes(mode)) throw new Error('Modo 3D desconhecido: ' + mode);
+    if (mode !== 'off' && !this.st) this.initStereo();
+    this.stereo = mode; this.fit.reset();
+  }
+
+  initStereo() {
+    const gl = this.gl, M16 = () => new Float32Array(16);
+    const st = {
+      P: [M16(), M16()], V: [M16(), M16()], vp: [M16(), M16()], ivp: [M16(), M16()], pgl: [M16(), M16()], vpgl: [M16(), M16()],
+      planes: [new Float32Array(24), new Float32Array(24)], dx: [0, 0], Psel: M16(), vpSel: M16(), g: new Float32Array(GLOBALS_FLOATS),
+      pDepth: program(gl, 'stereo-depth', S.FULLSCREEN_VS('0.0'), S.STEREO_DEPTH_FS),
+      pReduce: program(gl, 'stereo-reduce', S.FULLSCREEN_VS('0.0'), S.STEREO_REDUCE_FS),
+      pPair: program(gl, 'stereo-pair', S.FULLSCREEN_VS('0.0'), S.STEREO_PAIR_FS),
+      pCombine: program(gl, 'stereo-combine', S.FULLSCREEN_VS('0.0'), S.STEREO_COMBINE_FS),
+      pbo: [], measure: null, last: 0, info: null, capture: null,
+    };
+    st.uBlock = gl.getUniformLocation(st.pDepth, 'uBlock');
+    gl.useProgram(st.pReduce); gl.uniform1i(gl.getUniformLocation(st.pReduce, 'uSrc'), 13);
+    gl.useProgram(st.pPair); gl.uniform1i(gl.getUniformLocation(st.pPair, 'uSrc'), 13); gl.uniform1i(gl.getUniformLocation(st.pPair, 'uSrc2'), 14);
+    gl.useProgram(st.pCombine); gl.uniform1i(gl.getUniformLocation(st.pCombine, 'uEyeL'), 11); gl.uniform1i(gl.getUniformLocation(st.pCombine, 'uEyeR'), 12);
+    st.uMode = gl.getUniformLocation(st.pCombine, 'uMode');
+    for (let i = 0; i < 3; i++) { const b = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, 4, gl.STREAM_READ); st.pbo.push({ b, fence: null }); }
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    this.st = st;
+  }
+
+  /** Textura RGBA8 + framebuffer (olhos, níveis da redução, captura). */
+  stereoTarget(w, h, unit, filter) {
+    const gl = this.gl, prev = gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (unit === 13) gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(prev);
+    const fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { tex, fbo, w, h };
+  }
+
+  ensureStereoTargets() {
+    const gl = this.gl, st = this.st, cw = this.canvas.width, ch = this.canvas.height;
+    if (st.cw === cw && st.ch === ch && st.rw === this.rw && st.rh === this.rh) return;
+    for (const t of [...(st.eye || []), ...(st.levels || []).flat(), ...(st.pair ? [st.pair] : [])]) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); }
+    st.cw = cw; st.ch = ch; st.rw = this.rw; st.rh = this.rh;
+    st.eye = [this.stereoTarget(cw, ch, 11, gl.LINEAR), this.stereoTarget(cw, ch, 12, gl.LINEAR)];
+    st.levels = [0, 1].map(() => {   // uma cadeia por olho: o último nível dos dois é lido junto, uma vez por quadro
+      const lv = []; let w = Math.ceil(this.rw / 8), h = Math.ceil(this.rh / 8);
+      for (;;) { lv.push(this.stereoTarget(w, h, 13, gl.NEAREST)); if (w <= 8 && h <= 8) break; w = Math.ceil(w / 8); h = Math.ceil(h / 8); }
+      return lv;
+    });
+    st.pair = this.stereoTarget(1, 1, 13, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** Olhos e frustum de seleção deste quadro, a partir da última medida de profundidade (alguns quadros atrás). */
+  stereoPrepare() {
+    const gl = this.gl, st = this.st, P = this.proj, cw = this.canvas.width;
+    this.ensureStereoTargets();
+    // Medidas prontas (sem travar: só lê o que a GPU já terminou).
+    for (const pb of st.pbo) {
+      if (!pb.fence || gl.getSyncParameter(pb.fence, gl.SYNC_STATUS) !== gl.SIGNALED) continue;
+      gl.deleteSync(pb.fence); pb.fence = null;
+      const u = new Uint8Array(4); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pb.b); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, u); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      const n = u[0] * 256 + u[1], f = u[2] * 256 + u[3];
+      const d = (c) => (c ? Math.pow(2, c / 65535 * 24 - 24) : 0);
+      if (n) st.measure = { n: NEAR / d(n), f: f ? NEAR / d(f) : Infinity };
+    }
+    const now = performance.now(), dt = st.last ? Math.min(0.25, (now - st.last) / 1000) : 0; st.last = now;
+    const K = pxPerUnit(cw, P[0]), lim = limitsPx(screen.width, cw, this.canvas.clientWidth || cw);
+    const m = st.measure; st.measure = null;
+    this.fit.update(m ? m.n : null, m ? m.f : 0, K, lim.s, lim.q, dt);
+    const e = this.fit.ready ? this.fit.e : 0, invC = this.fit.ready ? this.fit.invC : 0;   // antes da 1ª medida: par plano
+    st.info = { mode: this.stereo, e, invC, K, s: lim.s, q: lim.q, n: this.fit.n, f: this.fit.f, P0: P[0], screenWidth: screen.width, measured: m };   // measured: a medida usada neste quadro (ou null)
+    for (let k = 0; k < 2; k++) {
+      st.dx[k] = eyeProjView(st.P[k], st.V[k], P, this.view, e, invC, k ? 1 : -1);
+      mul(st.vp[k], st.P[k], st.V[k]); invert(st.ivp[k], st.vp[k]); frustumPlanes(st.planes[k], st.vp[k]);
+      st.pgl[k].set(st.P[k]);
+      for (let c = 0; c < 4; c++) st.pgl[k][c * 4 + 2] = 2 * st.P[k][c * 4 + 2] - st.P[k][c * 4 + 3];
+      mul(st.vpgl[k], st.pgl[k], st.V[k]);
+    }
+    mul(st.vpSel, selectionProj(st.Psel, P, e, invC), this.view);
+    widenPlanes(frustumPlanes(this.planes, st.vpSel), e);
+    this.stereoParticles(st);
+    return st;
+  }
+
+  /**
+   * Partículas em 3D: nenhuma à frente do ponto mais perto que o ajuste deste quadro usa (src/stereo.js, particleFade); o
+   * tamanho vai a zero ao chegar lá. As do quadro já foram enviadas por update; estas, reduzidas, as substituem.
+   */
+  stereoParticles(st) {
+    const fade = this.fit.ready ? particleFade(this.fit.n, this.fit.f) : null;
+    st.info.specks = fade;
+    for (const m of this.sets) if (m.particles) m.fade(this.view, fade);
+  }
+
+  stereoPasses(drawMain, resolve, s) {
+    const gl = this.gl, st = this.st, b = this.basis, cw = this.canvas.width, ch = this.canvas.height;
+    const cap = st.capture ? { eye: [], depth: [] } : null;
+    const pb = st.pbo.find((x) => !x.fence);
+    for (let k = 0; k < 2; k++) {
+      const ge = st.g; ge.set(this.globals);
+      ge.set(st.vpgl[k], 0); ge.set(st.ivp[k], 16);
+      ge[32] = s.ex + b[0] * st.dx[k]; ge[33] = s.ey + b[1] * st.dx[k]; ge[34] = s.ez + b[2] * st.dx[k];
+      ge.set(st.planes[k], 72);
+      gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, ge);
+      drawMain();
+      resolve();
+      gl.bindVertexArray(this.emptyVao);
+      gl.disable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+      // Profundidade mais perto/mais longe de todos os pixels deste olho (níveis 8×8 até ≤ 8×8 texels).
+      const lv = st.levels[k];
+      gl.useProgram(st.pDepth); gl.uniform1i(st.uBlock, 8);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, lv[0].fbo); gl.viewport(0, 0, lv[0].w, lv[0].h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (lv.length > 1) {
+        const prev = gl.getParameter(gl.ACTIVE_TEXTURE);
+        gl.useProgram(st.pReduce); gl.activeTexture(gl.TEXTURE13);
+        for (let i = 1; i < lv.length; i++) {
+          gl.bindTexture(gl.TEXTURE_2D, lv[i - 1].tex);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, lv[i].fbo); gl.viewport(0, 0, lv[i].w, lv[i].h); gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(prev);
+      }
+      if (cap) cap.depth[k] = this.stereoCaptureDepth();
+      // Pós-processamento deste olho, no tamanho do canvas.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, st.eye[k].fbo); gl.viewport(0, 0, cw, ch);
+      gl.useProgram(this.pPost); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (cap) cap.eye[k] = this.stereoRead(cw, ch);
+    }
+    // Os dois olhos num texel: perto = máximo, longe = mínimo; lido alguns quadros depois, sem esperar a GPU.
+    {
+      const prev = gl.getParameter(gl.ACTIVE_TEXTURE);
+      gl.useProgram(st.pPair);
+      gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, st.levels[0][st.levels[0].length - 1].tex);
+      gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D, st.levels[1][st.levels[1].length - 1].tex);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, st.pair.fbo); gl.viewport(0, 0, 1, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(prev);
+      if (pb) {
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pb.b); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        pb.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cw, ch);
+    gl.useProgram(st.pCombine); gl.uniform1i(st.uMode, this.stereo === 'sbs' ? 1 : 2); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (cap) {
+      const out = this.stereoRead(cw, ch);
+      st.capture.resolve({ w: cw, h: ch, rw: this.rw, rh: this.rh, left: cap.eye[0], right: cap.eye[1], out, depth: cap.depth, near: NEAR, info: { ...st.info }, backend: 'webgl2' });
+      st.capture = null;
+    }
+  }
+
+  /** Testes: lê o framebuffer atual (RGBA, de cima para baixo). */
+  stereoRead(w, h) {
+    const gl = this.gl, u = new Uint8Array(w * h * 4), o = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, u);
+    for (let y = 0; y < h; y++) o.set(u.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+    return o;
+  }
+
+  /** Testes: profundidade d de cada pixel do olho atual (o mesmo código de 16 bits do ajuste, bloco 1×1; −d na água). */
+  stereoCaptureDepth() {
+    const gl = this.gl, st = this.st, t = this.stereoTarget(this.rw, this.rh, 13, gl.NEAREST);
+    gl.useProgram(st.pDepth); gl.uniform1i(st.uBlock, 1); gl.viewport(0, 0, this.rw, this.rh); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const u = this.stereoRead(this.rw, this.rh), d = new Float32Array(this.rw * this.rh);
+    for (let i = 0; i < d.length; i++) {   // −d na água (o código de "mais longe" é 0 com um "mais perto" > 0)
+      const c = u[i * 4] * 256 + u[i * 4 + 1], f = u[i * 4 + 2] * 256 + u[i * 4 + 3];
+      d[i] = c ? (f ? 1 : -1) * Math.pow(2, c / 65535 * 24 - 24) : 0;
+    }
+    gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo);
+    return d;
+  }
+
+  /** Testes: captura os dois olhos (tamanho do canvas, RGBA), o resultado final e a profundidade d de cada olho. */
+  captureStereo() {
+    if (!this.st || this.stereo === 'off') return Promise.reject(new Error('3D desligado'));
+    return new Promise((resolve, reject) => { this.st.capture = { resolve, reject }; });
+  }
+
+  /** Parâmetros do par do último quadro (testes e HUD de desempenho). */
+  get stereoInfo() { return this.st && this.stereo !== 'off' ? this.st.info : null; }
 
   uploadLow() {
     const gl = this.gl, { row, rows } = this.shadowOut;

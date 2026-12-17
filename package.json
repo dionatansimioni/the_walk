@@ -11,6 +11,7 @@
     "test:sit": "node tools/sit-test.mjs",
     "test:gpu": "node tools/gpu-test.mjs",
     "test:audio": "node tools/audio-test.mjs",
+    "test:stereo": "node tools/stereo-test.mjs && node tools/stereo-ui-test.mjs gl && node tools/stereo-ui-test.mjs gpu",
     "serve": "node tools/serve.mjs",
     "leaks": "gitleaks detect --source . --config .gitleaks.toml --no-banner",
     "shot": "node tools/shot.mjs",

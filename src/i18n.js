@@ -18,6 +18,8 @@ export const STR = {
       '<kbd>Run</kbd><span>toggles the faster pace</span><kbd>Fly</kbd><span>free camera (▲/▼ height; leaving it lands you where you flew)</span>' +
       '<kbd>Lake</kbd><span>jump straight to the lake viewpoint</span><kbd>Weather</kbd><span>clear / clouds / fog / snow</span><kbd>☰</kbd><span>menu</span>',
     graphics: 'Graphics', gfxAuto: 'Automatic', gfxGpu: 'WebGPU (best quality)', gfxGl: 'WebGL2 (compatible)', language: 'Language',
+    stereo: '3D', stereoOff: 'Off', stereoSbs: 'Half side by side', stereoAnaglyph: 'Anaglyph (red-cyan)',
+    stereoUnknown: '3D mode "{v}" is unknown: 3D is off', stereoFailed: '3D could not start: {why}',
     benchRes: 'Benchmark', res720: '720p', res1080: '1080p (default)', res1440: '1440p', resNative: 'Native resolution',
     credits: 'Terrain and aerial imagery © swisstopo (Zermatt, Matterhorn) · textures from ambientCG, models and textures from Poly Haven and recordings from Wikimedia Commons, all CC0 · details in CREDITS.md',
     canvasLabel: '3D scene of the trail in the Alps',
@@ -49,11 +51,13 @@ export const STR = {
     bGraphLabel: 'FPS over the tour', bUnofficial: ' · unofficial run (speed changed)',
     sAvg: 'average FPS', sMin: 'minimum FPS', sMax: 'maximum FPS', sLow: '1% low (FPS)', sFrame: 'average frame', sGpu: 'average GPU',
     bMedian: ' · median of {n} runs ({scores})', bBest: ' · local best: {v}', bNative: 'native',
+    bMode: 'Mode: {mode}', bModes: 'Local best per mode', mode_off: '2D', mode_sbs: '3D half side by side', mode_anaglyph: '3D anaglyph (red-cyan)',
     shot1: 'Spruce forest', shot2: 'Flowering meadows', shot3: 'Trail signs', shot4: 'Valley flyover', shot5: 'Viewpoint', shot6: 'Riffelsee and the Matterhorn',
     tiers: ['Basic', 'Medium', 'Good', 'High', 'Excellent'],
     txtTitle: 'The Walk — Benchmark v{v}', txtScore: 'Score: {score} ({tier})', txtMedian: ' — median of {scores}',
     txtFps: 'Average FPS {avg} · min {min} · max {max} · 1% low {low}', txtMs: 'Average frame time {ms} ms', txtGpuMs: ' · GPU {ms} ms',
     txtGpu: 'GPU: {gpu}', txtShot: '  {name}: {fps} fps',
+    txtMode: 'Mode: {mode}', txtModes: 'Local best per mode: {list}',
   },
   pt: {
     sub: 'Uma trilha nos Alpes suíços',
@@ -69,6 +73,8 @@ export const STR = {
       '<kbd>Correr</kbd><span>liga/desliga o passo rápido</span><kbd>Voo</kbd><span>câmera livre (▲/▼ altura; ao sair você pousa onde voou)</span>' +
       '<kbd>Mirante</kbd><span>vai direto ao lago</span><kbd>Clima</kbd><span>limpo / nuvens / névoa / neve</span><kbd>☰</kbd><span>menu</span>',
     graphics: 'Gráficos', gfxAuto: 'Automático', gfxGpu: 'WebGPU (melhor qualidade)', gfxGl: 'WebGL2 (compatível)', language: 'Idioma',
+    stereo: '3D', stereoOff: 'Desligado', stereoSbs: 'Lado a lado (metade)', stereoAnaglyph: 'Anáglifo (vermelho-ciano)',
+    stereoUnknown: 'Modo 3D "{v}" desconhecido: o 3D está desligado', stereoFailed: 'O 3D não pôde começar: {why}',
     benchRes: 'Benchmark', res720: '720p', res1080: '1080p (padrão)', res1440: '1440p', resNative: 'Resolução nativa',
     credits: 'Relevo e imagem aérea © swisstopo (Zermatt, Matterhorn) · texturas ambientCG, modelos e texturas Poly Haven e gravações da Wikimedia Commons, todos CC0 · detalhes em CREDITS.pt-BR.md',
     canvasLabel: 'Cena 3D da trilha nos Alpes',
@@ -96,11 +102,13 @@ export const STR = {
     bGraphLabel: 'FPS ao longo do passeio', bUnofficial: ' · execução não oficial (velocidade alterada)',
     sAvg: 'FPS médio', sMin: 'FPS mínimo', sMax: 'FPS máximo', sLow: '1% piores (FPS)', sFrame: 'quadro médio', sGpu: 'GPU média',
     bMedian: ' · mediana de {n} execuções ({scores})', bBest: ' · melhor local: {v}', bNative: 'nativa',
+    bMode: 'Modo: {mode}', bModes: 'Melhor local por modo', mode_off: '2D', mode_sbs: '3D lado a lado (metade)', mode_anaglyph: '3D anáglifo (vermelho-ciano)',
     shot1: 'Floresta de abetos', shot2: 'Prados floridos', shot3: 'Sinalização', shot4: 'Sobrevoo do vale', shot5: 'Mirante', shot6: 'Riffelsee e o Matterhorn',
     tiers: ['Básico', 'Médio', 'Bom', 'Alto', 'Excelente'],
     txtTitle: 'The Walk — Benchmark v{v}', txtScore: 'Pontuação: {score} ({tier})', txtMedian: ' — mediana de {scores}',
     txtFps: 'FPS médio {avg} · mín {min} · máx {max} · 1% piores {low}', txtMs: 'Tempo de quadro médio {ms} ms', txtGpuMs: ' · GPU {ms} ms',
     txtGpu: 'GPU: {gpu}', txtShot: '  {name}: {fps} fps',
+    txtMode: 'Modo: {mode}', txtModes: 'Melhor local por modo: {list}',
   },
 };
 

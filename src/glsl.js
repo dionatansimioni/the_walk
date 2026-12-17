@@ -624,3 +624,97 @@ void main(){
   if(vCls>3.5&&a*2.2<0.5) discard;
   oCol=vec4(0.0);
 }`;
+
+// ---- Modo 3D (src/stereo.js): os mesmos passes de stereo_reduce.wgsl e stereo_combine.wgsl ----
+const STEREO_GLOBALS = `layout(std140) uniform Globals {
+  mat4 viewProj; mat4 invViewProj;
+  vec4 cam; vec4 sun; vec4 sunCol; vec4 zenith; vec4 horizon; vec4 ambient; vec4 ground; vec4 screen; vec4 world; vec4 misc;
+  vec4 planes[6]; vec4 lake;
+  mat4 shadowVP0; mat4 shadowVP1; vec4 shadowInfo; vec4 moon; vec4 astro; vec4 sunTrue;
+} G;
+// Profundidade em 16 bits por canal duplo (RGBA8 funciona em qualquer WebGL2): código = log2(d) em 24 oitavas; 0 = céu.
+// A codificação é monotônica, então máximos e mínimos dos códigos são os da profundidade (arredondados para o lado seguro).
+float codeUp(float d){ return d<=0.0?0.0:clamp(ceil((log2(d)+24.0)/24.0*65535.0),1.0,65535.0); }
+float codeDown(float d){ return d<=0.0?0.0:clamp(floor((log2(d)+24.0)/24.0*65535.0),1.0,65535.0); }
+vec4 pack2(float a,float b){ float ah=floor(a/256.0), bh=floor(b/256.0); return vec4(ah,a-ah*256.0,bh,b-bh*256.0)/255.0; }
+`;
+// 1º nível: bloco uBlock×uBlock da profundidade do olho (uBlock = 1 na captura dos testes). O lago não escreve profundidade:
+// onde o plano da água está à frente (regra de visibilidade de WATER_FS) o mais perto é a água e o mais longe o infinito
+// (o reflexo mostra a imagem virtual do que reflete, até o céu).
+export const STEREO_DEPTH_FS = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+${STEREO_GLOBALS}
+uniform sampler2D uDepth; uniform int uBlock;
+out vec4 oCol;
+float waterD(vec2 px, vec2 sz){
+  vec2 ndc=px/sz*2.0-1.0;
+  vec4 w=G.invViewProj*vec4(ndc,0.0001,1.0); vec3 dir=normalize(w.xyz/w.w-G.cam.xyz);
+  if(dir.y>=0.0||G.cam.y<=G.world.w) return 0.0;
+  vec3 hp=G.cam.xyz+dir*((G.world.w-G.cam.y)/dir.y);
+  if(distance(hp.xz,G.lake.xy)>G.lake.z) return 0.0;
+  vec4 c=G.viewProj*vec4(hp,1.0); return c.z/c.w*0.5+0.5;
+}
+void main(){
+  ivec2 sz=textureSize(uDepth,0), o=ivec2(gl_FragCoord.xy)*uBlock;
+  float dmax=0.0, dmin=1.0;
+  for(int j=0;j<uBlock;j++) for(int i=0;i<uBlock;i++){
+    ivec2 p=o+ivec2(i,j); if(p.x>=sz.x||p.y>=sz.y) continue;
+    float d=texelFetch(uDepth,p,0).r, dw=waterD(vec2(p)+0.5,vec2(sz));
+    dmax=max(dmax,max(d,dw)); dmin=min(dmin,dw>d?0.0:d);
+  }
+  oCol=pack2(codeUp(dmax),codeDown(dmin));
+}`;
+// Níveis seguintes: máximo do código "perto" e mínimo do código "longe" em blocos 8×8.
+export const STEREO_REDUCE_FS = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+${STEREO_GLOBALS}
+uniform sampler2D uSrc;
+out vec4 oCol;
+void main(){
+  ivec2 sz=textureSize(uSrc,0), o=ivec2(gl_FragCoord.xy)*8;
+  float n=0.0, f=65535.0;
+  for(int j=0;j<8;j++) for(int i=0;i<8;i++){
+    ivec2 p=o+ivec2(i,j); if(p.x>=sz.x||p.y>=sz.y) continue;
+    vec4 t=floor(texelFetch(uSrc,p,0)*255.0+0.5);
+    n=max(n,t.r*256.0+t.g); f=min(f,t.b*256.0+t.a);
+  }
+  oCol=pack2(n,f);
+}`;
+// Último passe: junta os dois olhos (≤ 8×8 texels cada) num texel só, lido uma vez por quadro.
+export const STEREO_PAIR_FS = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D uSrc; uniform sampler2D uSrc2;
+out vec4 oCol;
+void fold(sampler2D t, inout float n, inout float f){
+  ivec2 sz=textureSize(t,0);
+  for(int j=0;j<8;j++) for(int i=0;i<8;i++){
+    if(i>=sz.x||j>=sz.y) continue;
+    vec4 v=floor(texelFetch(t,ivec2(i,j),0)*255.0+0.5);
+    n=max(n,v.r*256.0+v.g); f=min(f,v.b*256.0+v.a);
+  }
+}
+void main(){
+  float n=0.0, f=65535.0; fold(uSrc,n,f); fold(uSrc2,n,f);
+  float nh=floor(n/256.0), fh=floor(f/256.0); oCol=vec4(nh,n-nh*256.0,fh,f-fh*256.0)/255.0;
+}`;
+// Passe final: lado a lado em metade (média dos dois pixels de cada par, vertical intacta) ou anáglifo de Dubois.
+export const STEREO_COMBINE_FS = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform sampler2D uEyeL; uniform sampler2D uEyeR; uniform int uMode;
+out vec4 oCol;
+vec3 dec(vec3 c){ return mix(pow((c+0.055)/1.055,vec3(2.4)), c/12.92, vec3(lessThanEqual(c,vec3(0.04045)))); }
+vec3 enc(vec3 c){ c=clamp(c,0.0,1.0); return mix(1.055*pow(c,vec3(1.0/2.4))-0.055, c*12.92, vec3(lessThanEqual(c,vec3(0.0031308)))); }
+void main(){
+  vec2 sz=vec2(textureSize(uEyeL,0)), p=gl_FragCoord.xy;
+  if(uMode==1){
+    float hw=floor(sz.x*0.5);
+    if(p.x<hw) oCol=vec4(textureLod(uEyeL,vec2(p.x/hw,p.y/sz.y),0.0).rgb,1.0);
+    else oCol=vec4(textureLod(uEyeR,vec2((p.x-hw)/(sz.x-hw),p.y/sz.y),0.0).rgb,1.0);
+  } else {
+    vec3 l=dec(texelFetch(uEyeL,ivec2(p),0).rgb), r=dec(texelFetch(uEyeR,ivec2(p),0).rgb);
+    vec3 o=vec3(dot(vec3(0.456,0.500,0.176),l)+dot(vec3(-0.043,-0.088,-0.002),r),
+                dot(vec3(-0.040,-0.038,-0.016),l)+dot(vec3(0.378,0.734,-0.018),r),
+                dot(vec3(-0.015,-0.021,-0.005),l)+dot(vec3(-0.072,-0.113,1.226),r));
+    oCol=vec4(enc(o),1.0);
+  }
+}`;

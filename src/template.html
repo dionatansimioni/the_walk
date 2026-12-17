@@ -85,18 +85,29 @@
   #bres .grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
   @media (max-width: 520px) { #bres .row button { flex: 1 1 45%; padding-left: 12px; padding-right: 12px; } #bres .meta { overflow-wrap: anywhere; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  /* 3D lado a lado (metade): a interface aparece uma vez em cada metade, comprimida como a imagem (src/sbsui.js). Em 2D e no
+     anáglifo #ui não gera caixa (display: contents) e a página é a de sempre. */
+  #ui { display: contents; } #ui2 { display: none; }
+  body.sbs #ui, body.sbs #ui2 { display: block; position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; overflow: hidden; pointer-events: none; transform-origin: 0 0; transform: scaleX(.5); }
+  body.sbs #ui2 { transform: translateX(50vw) scaleX(.5); }
+  body.sbs :where(#ui, #ui2) > * { pointer-events: auto; }
+  #bres .modes { margin: 10px auto 0; border-collapse: collapse; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  #bres .modes td { padding: 2px 10px; text-align: left; } #bres .modes td + td { text-align: right; }
+  #bres .modes tr.cur td { color: var(--fg); font-weight: 600; }
 </style>
 </head>
 <body>
 <canvas id="c" tabindex="0" data-i18n-aria="canvasLabel" aria-label="3D scene of the trail in the Alps"></canvas>
+<div id="ui">
 <div id="hud" aria-live="off"><b id="alt">—</b> <span>m</span> &nbsp; <span id="hdg">N</span> &nbsp; <span id="clock">--:--</span> &nbsp; <span id="dest"></span></div>
 <div id="perf"></div>
 <div id="bov" aria-live="off"><div class="bar-t"></div><div class="bar-b"></div><div class="ttl"><small id="bsub">Benchmark</small><b id="bttl"></b></div><div class="live" id="blive"></div><div class="prog" id="bprog"></div><div class="fade" id="bfade"></div><button class="cancel" id="bcancel" data-i18n="bCancel">Cancel (Esc)</button></div>
 <div class="card hide" id="bres"><div class="panel">
   <h1 data-i18n="bResult">Result</h1><p class="sub" id="bver"></p>
-  <div class="score" id="bscore">0</div><div class="tier" id="btier"></div>
+  <div class="score" id="bscore">0</div><div class="tier" id="btier"></div><p class="sub" id="bmode"></p>
   <div class="grid" id="bgrid"></div>
   <canvas id="bgraph" width="640" height="120" data-i18n-aria="bGraphLabel" aria-label="FPS over the tour"></canvas>
+  <table class="modes" id="bmodes"></table>
   <p class="meta" id="bmeta"></p>
   <div class="row actions"><button id="bagain" data-i18n="bAgain">Run again</button><button class="sec" id="bcopy" data-i18n="bCopy">Copy result</button><button class="sec" id="bjson" data-i18n="bJson">Download JSON</button><button class="sec" id="bback" data-i18n="bBack">Back</button></div>
 </div></div>
@@ -116,6 +127,7 @@
         <option value="gpu" data-i18n="gfxGpu">WebGPU (best quality)</option>
         <option value="gl" data-i18n="gfxGl">WebGL2 (compatible)</option>
       </select>
+      <span class="grp"><label for="stereo" data-i18n="stereo">3D</label> <select id="stereo"><option value="off" data-i18n="stereoOff">Off</option><option value="sbs" data-i18n="stereoSbs">Half side by side</option><option value="anaglyph" data-i18n="stereoAnaglyph">Anaglyph (red-cyan)</option></select></span>
       <div class="mode" id="mode"></div>
       <span class="grp"><label for="lang" data-i18n="language">Language</label> <select id="lang"><option value="en">English</option><option value="pt">Português</option></select></span>
       <span class="grp"><label for="bpre" style="margin-left:0" data-i18n="benchRes">Benchmark</label>
@@ -126,6 +138,8 @@
   </div>
   <p class="foot"><span data-i18n="madeBy">Created by</span> <a href="https://github.com/dionatansimioni" target="_blank" rel="noopener">Dionatan Simioni</a> · <a href="https://github.com/dionatansimioni/the_walk" target="_blank" rel="noopener" data-i18n="source">Source code on GitHub</a></p>
 </div>
+</div>
+<div id="ui2" aria-hidden="true" hidden></div>
 <script>/*__SCRIPT__*/</script>
 </body>
 </html>

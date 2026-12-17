@@ -26,6 +26,8 @@ Open `dist/index.html` in a modern browser (build it with `npm run build`) and c
 
 The language (English/Português) follows the browser and can be changed on the start screen (or with `?lang=en|pt`). The start screen also lets you choose **Graphics**: Automatic, WebGPU or WebGL2. If your browser has no WebGPU, Automatic mode uses WebGL2 (see `docs/ARCHITECTURE.md` to enable WebGPU on Linux).
 
+**3D.** The start screen also has a **3D** choice: Off (the default), Half side by side, or Anaglyph (red-cyan); also `?stereo=off|sbs|anaglyph`. It switches at once, without reloading. Half side by side is for 3D TVs, projectors and viewers set to side by side: each eye is the whole picture squeezed to half the width, the left eye on the left, and the HUD, menus and prompts appear once in each half, at the depth of the screen. Anaglyph is for red-cyan glasses (Eric Dubois's least-squares matrices, applied in linear light). Each eye has its own camera (parallel, off-axis), and the depth fits itself to what you see: the nearest pixel stands at most 4 pixels in front of the screen and the farthest (the sky, at infinity) at most 10 pixels behind it, on a screen 1920 pixels wide (in proportion on other screens; the window's size does not change it). Floating dust and pollen do not set the depth: a speck that comes out of the screen shrinks as it comes nearer and is gone before the nearest thing in view.
+
 ## Sunset at the lake
 
 Arrival at the viewpoint coincides with **sunset**: the closer you get (from ~900 m), the more the clock is smoothly pulled towards it, even if you flew or jumped there (the clock is solar time, so the sun touches the horizon around 18:40 in this season and place). From there time flows on its own (`[` `]` change it, `P` pauses) into dusk and **night**: stars that twinkle and rotate with the hours, the Milky Way, occasional shooting stars and a waxing gibbous **Moon** with correct phase, maria and craters, whose cold light casts shadows and is mirrored in the lake. Press `E` next to one of the two benches at the viewpoint (or tap the prompt on a phone) to **sit down** and just watch; time then passes a little faster.
@@ -38,6 +40,7 @@ Arrival at the viewpoint coincides with **sunset**: the closer you get (from ~90
 - **Score = 100 × (0.7 × average FPS + 0.3 × FPS of the worst 1 % of frames)**. Tiers: Basic < 1500 ≤ Medium < 3000 ≤ Good < 4500 ≤ High < 6000 ≤ Excellent.
 - Browsers cap the frame rate at the display refresh rate (60 Hz → about 6000 points at most; 120 Hz → about 12000). Only compare results with the same refresh rate, resolution and backend. Run-to-run variation is around 5 %.
 - The result shows average/min/max FPS, 1 % lows, frame time, GPU time (when the browser can measure it), FPS per scene and a graph; you can **copy** the text or **download** the JSON. The best result is kept in the browser.
+- The tour runs in the **3D mode** chosen on the start screen (or `?stereo=`), so 2D and 3D can be compared on the same tour. The result names its mode (on the card, in the copied text and in the JSON), the best result is kept per mode, and the card lists the best of each mode. A 3D frame draws the scene twice: at the refresh-rate cap 2D and 3D can score the same while the GPU works much harder in 3D, so compare the GPU time (in 3D it covers both eyes and the final pass).
 - Test version: `BENCH_VERSION` in `src/benchmark.js` (it changes whenever the tour or the formula changes; only compare the same version).
 
 ## Why it is heavy (and why that makes it a handy benchmark)
@@ -67,11 +70,12 @@ npm run test:bench  # runs the benchmark (sped up) on both backends
 npm run test:touch  # touch controls (joystick, look, buttons)
 npm run test:sit    # sitting on the viewpoint bench, standing up, sunset glide
 npm run test:audio  # decoding and playback of the recordings
+npm run test:stereo # 3D: both eyes measured against the predicted depth, final passes (both backends)
 node tools/shot.mjs name "?gfx=gpu&nostart=1&fixed=1&t=11" 1600 900   # screenshot (uses dist/)
 npm run serve       # serves dist/ over HTTPS on the local network (:9443)
 ```
 
-Useful URL parameters: `gfx=gpu|gl`, `lang=en|pt`, `touch=1`, `pose=x,z,yaw,pitch`, `trail=i,yaw,pitch`, `t=hour`, `goto=logs|stumps|boulders0|ferns0|…,n,distance`, `nostart=1`, `fixed=1`, `bench=1|3`.
+Useful URL parameters: `gfx=gpu|gl`, `lang=en|pt`, `touch=1`, `pose=x,z,yaw,pitch`, `trail=i,yaw,pitch`, `t=hour`, `goto=logs|stumps|boulders0|ferns0|…,n,distance`, `nostart=1`, `fixed=1`, `bench=1|3`, `stereo=off|sbs|anaglyph`.
 
 Architecture notes: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). Source code comments are mostly in Portuguese; UI text is fully translated (`src/i18n.js`).
 

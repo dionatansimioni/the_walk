@@ -1,17 +1,19 @@
 // Interface do benchmark: resultado, gráfico de FPS e exportação. Sem lógica de pontuação (ver benchmark.js).
 import { BENCH_VERSION, tierIndex } from './benchmark.js';
 import { t } from './i18n.js';
+import { STEREO_MODES } from './stereo.js';
 
 const fmt = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '—');
 
 /** Resumo em texto (para copiar/colar em fóruns). */
 export function resultText(r) {
   const tier = t('tiers')[tierIndex(r.score)], multi = r.allScores && r.allScores.length > 1;
-  return [t('txtTitle', { v: r.version }), t('txtScore', { score: r.score, tier }) + (multi ? t('txtMedian', { scores: r.allScores.join(', ') }) : ''),
+  const mode = (m) => t('mode_' + m), modes = r.bests ? STEREO_MODES.map((m) => `${mode(m)} ${r.bests[m] || '—'}`).join(' · ') : '';
+  return [t('txtTitle', { v: r.version }), ...(r.stereo ? [t('txtMode', { mode: mode(r.stereo) })] : []), t('txtScore', { score: r.score, tier }) + (multi ? t('txtMedian', { scores: r.allScores.join(', ') }) : ''),
     t('txtFps', { avg: fmt(r.avgFps), min: fmt(r.minFps), max: fmt(r.maxFps), low: fmt(r.low1Fps) }),
     t('txtMs', { ms: fmt(r.avgMs, 2) }) + (r.gpuMs ? t('txtGpuMs', { ms: fmt(r.gpuMs, 2) }) : ''),
     `${r.backend} · ${r.width}×${r.height} (${r.preset}) · ${r.frames} / ${fmt(r.duration, 0)} s`,
-    t('txtGpu', { gpu: r.gpu }), ...r.perShot.map((p) => t('txtShot', { name: t(p.name), fps: fmt(p.fps) }))].join('\n');
+    t('txtGpu', { gpu: r.gpu }), ...r.perShot.map((p) => t('txtShot', { name: t(p.name), fps: fmt(p.fps) })), ...(modes ? [t('txtModes', { list: modes })] : [])].join('\n');
 }
 
 /** Gráfico de FPS (média a cada ~0,5 s) com separadores dos planos. */
@@ -44,6 +46,9 @@ export function showResults(r, series, edges, $) {
   const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   $('bgrid').innerHTML = cell(fmt(r.avgFps), t('sAvg')) + cell(fmt(r.minFps), t('sMin')) + cell(fmt(r.maxFps), t('sMax')) + cell(fmt(r.low1Fps), t('sLow')) + cell(fmt(r.avgMs, 2) + ' ms', t('sFrame')) + (r.gpuMs ? cell(fmt(r.gpuMs, 2) + ' ms', t('sGpu')) : '');
   drawGraph($('bgraph'), series, edges, r.refreshHz || 0);
+  // Modo do resultado e o melhor local de cada modo (um 3D nunca substitui nem é comparado em silêncio com o 2D).
+  $('bmode').textContent = r.stereo ? t('bMode', { mode: t('mode_' + r.stereo) }) : '';
+  $('bmodes').innerHTML = r.bests ? `<caption>${t('bModes')}</caption>` + STEREO_MODES.map((m) => `<tr${m === r.stereo ? ' class="cur"' : ''}><td>${t('mode_' + m)}</td><td>${r.bests[m] || '—'}</td></tr>`).join('') : '';
   $('bmeta').textContent = `${r.backend} · ${r.width}×${r.height} (${r.preset}) · ${r.gpu} · ` + r.perShot.map((p) => `${t(p.name)} ${fmt(p.fps, 0)} fps`).join(' · ') + (r.allScores && r.allScores.length > 1 ? t('bMedian', { n: r.allScores.length, scores: r.allScores.join(', ') }) : '') + (r.best ? t('bBest', { v: r.best }) : '');
   $('bres').classList.remove('hide');
 }
